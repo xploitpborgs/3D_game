@@ -1,0 +1,6 @@
+// Words that fill the whole screen. The narrator reads them. Only data, so that tools/voices.mjs can read it too.
+export const OPENING = 'Helmand–Nimruz border, 2012\n\nThe convoy left at four. By twenty past, it was over.';
+export const LATER = { exposed: 'Two days later.\n\nIt was the front page in three countries.', blamed: 'Two days later.\n\nTwenty-five counts. One signature.', bought: 'Two days later.\n\nA third is a lot of money.', gone: 'Two days later.\n\nThey sent the flag to the wrong address.' };
+/** Name of each ending, and what is said about it. */
+export const ENDS1 = { exposed: ['The Whole Page', 'The story is out, and so is your name.'], blamed: ['Twenty-Five Counts', 'They needed somebody to have done it. You had signed for it.'], bought: ['A New Partner', 'Tuesday’s convoy left on time.'], gone: ['Forty-One', 'You are listed among the dead. It is quieter than you expected.'] };
+export const ENDS2 = { witness: ['Twenty-Five Names', 'He pressed his thumb to a page, and this time somebody was watching.'], law: ['One Key', 'There is a prisoner in Rahim’s cell. For once, it’s to keep the others out.'], run: ['Nobody at All', 'Two men have disappeared into the same desert this week. It’s getting crowded.'], traded: ['Certified Correct', 'You found the fifteenth man. You signed for him.'] };
