@@ -138,6 +138,69 @@ function flip(p, t) {
   elbow(p, 'L', 1, -0.3, -0.5); elbow(p, 'R', 1, -0.3, -0.5);
 }
 
+// ---------------------------------------------------------------- fighting. t runs from 0 to the action's length.
+// The staff runs along the hand's thumb axis; raising hand rx tips it forward, in line with the forearm.
+const swing = (dir, len) => (p, t) => { // dir 1: right to left, -1: the backhand
+  rest(p, t);
+  const u = t / len, wind = smooth(0, 0.28, u) * (1 - smooth(0.3, 0.52, u)), go = smooth(0.28, 0.55, u), end = smooth(0.72, 1, u), a = (go * 2 - 1) * dir * (1 - end * 0.7);
+  const across = lerp(0.19, -0.13, (a + 1) / 2);
+  hand(p, 'R', across, 0.03 + wind * 0.07, 0.1 + 0.15 * sin(go * PI) + go * 0.06 * (1 - end), 1.15, 0, 0); elbow(p, 'R', 1, -0.7, -0.3);
+  hand(p, 'L', lerp(-0.1, 0.13, (a + 1) / 2), -0.03, 0.17, 0.4, 0, 0.6); elbow(p, 'L', 1, -0.7, -0.3);
+  set(p, { hipY: -0.07, hipZ: go * 0.05, hipRX: 0.14, hipRY: a * 0.45, chRY: a * 0.75, chRZ: -a * 0.1, hdRY: -a * 0.95, lid: 0.38, lidTilt: 0.42, ear: -0.35 });
+  foot(p, dir > 0 ? 'R' : 'L', 0.1, 0.09, lerp(-0.12, 0.13, go), 0, 0.2); foot(p, dir > 0 ? 'L' : 'R', 0.1, 0.1, lerp(0.08, -0.13, go), 0.45 * go, 0.3);
+};
+const slam = (p, t) => {
+  rest(p, t);
+  const u = t / 0.62, up = smooth(0, 0.34, u) * (1 - smooth(0.38, 0.54, u)), hit = smooth(0.38, 0.54, u) * (1 - smooth(0.8, 1, u));
+  hand(p, 'R', 0.02 + up * 0.06, -0.08 + up * 0.34 - hit * 0.06, 0.13 - up * 0.12 + hit * 0.13, 0.5 - up * 0.7 + hit * 0.95); hand(p, 'L', -0.05 + up * 0.1, -0.1 + up * 0.32 - hit * 0.06, 0.12 - up * 0.1 + hit * 0.13, 0.4);
+  elbow(p, 'R', 1, -0.5, -0.2); elbow(p, 'L', 1, -0.5, -0.2);
+  set(p, { lift: up * 0.17, hipY: -0.03 - hit * 0.13, hipRX: -up * 0.18 + hit * 0.48, chRX: -up * 0.3 + hit * 0.42, hdRX: up * 0.2 - hit * 0.5, lid: 0.42, lidTilt: 0.48, ear: -0.4 });
+  foot(p, 'L', 0.11, 0.09 + up * 0.1, 0.12, up * 0.3); foot(p, 'R', 0.11, 0.09 + up * 0.13, -0.13, 0.25 + up * 0.4);
+};
+const roll = (p, t) => { ball(p, t); const u = clamp(t / 0.44); p[K.flip] = smooth(0, 1, u) * TAU; p[K.lift] = -0.1 * sin(u * PI); };
+const cast = (p, t) => {
+  rest(p, t);
+  const u = t / 0.5, up = smooth(0, 0.35, u) * (1 - smooth(0.45, 0.6, u)), out = smooth(0.42, 0.6, u) * (1 - smooth(0.85, 1, u));
+  hand(p, 'L', 0.06 + up * 0.08, -0.05 + up * 0.25 + out * 0.08, 0.12 + out * 0.17, -out * 1.2); elbow(p, 'L', 1, -0.5, -0.2); hand(p, 'R', 0.17, -0.1, -0.03, 0.5); elbow(p, 'R', 1, -0.3, -0.5);
+  set(p, { hipY: -0.05, chRX: -up * 0.2 + out * 0.2, chRY: -out * 0.45 + up * 0.25, hdRY: out * 0.4 - up * 0.2, lid: 0.3, lidTilt: 0.4, ear: up * 0.3 });
+  foot(p, 'L', 0.1, 0.09, 0.12); foot(p, 'R', 0.1, 0.1, -0.12, 0.3);
+};
+/** Staff across the body. Layered over walking, so you can hold your guard and still move. */
+export function guard(p, k) {
+  const to = { RhX: 0.03, RhY: 0.05, RhZ: 0.2, RhRX: 0.1, RhRY: 0, RhRZ: -0.95, ReX: 0.9, ReY: -0.8, ReZ: -0.2, LhX: -0.02, LhY: 0.0, LhZ: 0.2, LhRX: 0, LhRY: 0, LhRZ: 0.9, LeX: 0.9, LeY: -0.8, LeZ: -0.2, chRX: 0.12, lid: 0.4, lidTilt: 0.45, ear: -0.35 };
+  for (const n in to) p[K[n]] = lerp(p[K[n]], to[n], k); p[K.hipY] -= 0.035 * k;
+}
+const spinKick = (p, t) => {
+  rest(p, t);
+  const u = t / 0.46, e = smooth(0, 0.85, u), out = sin(clamp(u / 0.9) * PI);
+  set(p, { turn: -e * TAU, lift: out * 0.16, hipRZ: out * 0.35, chRZ: -out * 0.2, lid: 0.35, lidTilt: 0.4, ear: -out * 0.4 });
+  foot(p, 'L', lerp(0.09, 0.36, out), lerp(0.09, 0.4, out), 0.06, 0, 0.5); foot(p, 'R', 0.05, 0.09, 0, out * 0.4);
+  hand(p, 'L', 0.2, 0.0, -0.08); hand(p, 'R', 0.2, 0.05, 0.02);
+};
+const ball = (p, t) => {
+  rest(p, t);
+  set(p, { flip: t * TAU * 3.2, hipRX: 0.4, spRX: 0.5, chRX: 0.45, hdRX: 0.5, lid: 0.4, lidTilt: 0.4, ear: -0.7, tailY: 0.6 });
+  foot(p, 'L', 0.08, 0.36, 0.17, 0.5); foot(p, 'R', 0.08, 0.36, 0.17, 0.5); hand(p, 'L', 0, -0.12, 0.17, 0, 0, 0.9); hand(p, 'R', 0, -0.12, 0.17, 0, 0, 0.9);
+};
+const hurt = (p, t) => {
+  rest(p, t);
+  const k = 1 - smooth(0.2, 0.5, t);
+  set(p, { hipY: -0.05, hipRX: -0.3 * k, chRX: -0.3 * k, hdRX: 0.35 * k, hdRZ: 0.2 * k, lid: 0.75, lidTilt: -0.3, ear: -0.7 * k });
+  hand(p, 'L', 0.19, 0.03, 0.12); hand(p, 'R', 0.19, 0.03, 0.12); foot(p, 'L', 0.1, 0.09, 0.09); foot(p, 'R', 0.1, 0.09, -0.12, 0.3);
+};
+const faint = (p, t) => {
+  rest(p, 0);
+  const k = smooth(0.1, 0.75, t), b = sin(min(1, max(0, t - 0.75) / 0.25) * PI) * 0.05;
+  set(p, { flip: -1.5 * k, lift: -0.36 * k + b, hdRX: 0.15 * k, lid: 0.12 + 0.88 * k, ear: -0.5 * k });
+  hand(p, 'L', 0.2, -0.05 * k, 0.02); hand(p, 'R', 0.2, 0.08 * k, 0.02); foot(p, 'L', 0.12, 0.1, 0.02 + k * 0.05); foot(p, 'R', 0.1, 0.12, 0.05);
+};
+/** Moves the game triggers itself. len in seconds; Infinity holds until cleared. */
+export const ACTIONS = {
+slash: { fn: swing(1, 0.42), len: 0.42 }, back: { fn: swing(-1, 0.4), len: 0.4 }, kick: { fn: spinKick, len: 0.46 }, slam: { fn: slam, len: 0.62 },
+  roll: { fn: roll, len: 0.44 }, cast: { fn: cast, len: 0.5 },
+  ball: { fn: ball, len: Infinity }, hurt: { fn: hurt, len: 0.5 }, faint: { fn: faint, len: Infinity },
+};
+
 export const MOVES = [
   { name: 'Wiggle', fn: wiggle }, { name: 'Dance', fn: dance }, { name: 'Wave', fn: wave }, { name: 'Hero pose', fn: hero }, { name: 'Backflip', fn: flip },
 ];

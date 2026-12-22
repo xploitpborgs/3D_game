@@ -36,6 +36,7 @@ export function fbm2(x, y, oct = 4) {
 /** Uniforms shared by every custom material. */
 export const shared = {
   uTime: { value: 0 },
+  uEvil: { value: 0 }, // 0 = living forest, 1 = the witch's domain
   uPlayer: { value: new THREE.Vector3() },
   uSunDir: { value: new THREE.Vector3(0.55, 0.62, 0.42).normalize() },
 };
@@ -93,6 +94,11 @@ export function scenery(material, { wind = 0, flex = '1.0', fade = true, glow = 
           float ign = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
           if (keep < ign) discard;
         } }`);
+    if (glow) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uEvil; ${glslNoise}`)
+      .replace('#include <alphatest_fragment>', /* glsl */`
+        if (uEvil > 0. && n3(vWPos*2.1) < uEvil*.46) discard; // half-dead canopy
+        diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(.4,.5,.1))*vec3(1.75,.42,.2), uEvil*.88);
+        #include <alphatest_fragment>`);
     if (glow) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
       { vec3 V = normalize(cameraPosition - vWPos);
         float back = pow(max(dot(-V, uSunDir), 0.), 3.);

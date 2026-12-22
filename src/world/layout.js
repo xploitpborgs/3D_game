@@ -93,3 +93,15 @@ export const glslMapUv = `vec2 mapUv(vec2 p){ return ((p/${SIZE.toFixed(1)}+.5)*
 
 /** Solid circles the hero slides around: {x, z, r, h}. h is the top height above ground (for jumping onto/over). */
 export const colliders = [];
+/** Push a point out of solid things, deep water and the fence. Returns true if it touched the fence. */
+export function collide(p, radius, solids = true) {
+  if (solids) for (const c of colliders) {
+    if (c.off) continue; // war props only exist in the witch's domain
+    const ex = p.x - c.x, ez = p.z - c.z, r = c.r + radius, d2 = ex * ex + ez * ez;
+    if (d2 < r * r && p.y < heightAt(c.x, c.z) + c.h - 0.14) { const d = Math.sqrt(d2) || 1e-3; p.x = c.x + (ex / d) * r; p.z = c.z + (ez / d) * r; }
+  }
+  for (let i = 0; i < 30 && heightAt(p.x, p.z) < WATER - 0.42; i++) { const ex = p.x - POND.x, ez = p.z - POND.z, d = Math.hypot(ex, ez) || 1; p.x += (ex / d) * 0.05; p.z += (ez / d) * 0.05; }
+  const r = Math.hypot(p.x, p.z), lim = edge(p.x, p.z) - 0.15 - radius;
+  if (r > lim) { p.x *= lim / r; p.z *= lim / r; return true; }
+  return false;
+}

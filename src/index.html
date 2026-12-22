@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Bramblewood</title>
-<meta name="claude:search" content="A 3D open-world forest game played in the browser. A furry, spiky blue hero walks, sprints and jumps through a fenced woodland with a pond, standing stones, a giant oak and a camp, and plays five animations: wiggle, dance, wave, hero pose and backflip. Realistic trees, grass and lighting; third-person view.">
+<meta name="claude:search" content="A 3D open-world forest game played in the browser. A furry, spiky blue hero walks, sprints and jumps through a fenced woodland with a pond, standing stones, a giant oak and a camp, plays five animations (wiggle, dance, wave, hero pose, backflip), and fights with staffs and magic across ten levels, from forest monsters to a war against a witch queen. An explore mode has no enemies. Realistic trees, grass and lighting; third-person view.">
 <style>/*STYLE*/</style>
 </head>
 <body class="title">
@@ -12,6 +12,9 @@
 
 <div id="hud">
   <canvas id="map" width="300" height="300" aria-label="Map of the woods"></canvas>
+  <div id="stats"><div id="hearts" role="img"></div><div class="bar" title="Stamina"><i id="stam"></i></div><div class="bar mana" title="Magic"><i id="mana"></i></div><div class="row"><i class="g"></i><span>Gems</span> <b id="gemN"></b></div><div class="row"><i class="m"></i><span>Monsters</span> <b id="foeN"></b></div><div class="row" id="arm"></div></div>
+  <div id="streak"></div>
+  <div id="boss" hidden><span id="bossName"></span><div><i id="bossHp"></i></div></div>
   <div id="tools">
     <button id="bSound" aria-pressed="true" title="Sound (M)">Sound on</button>
     <button id="bQual" title="Graphics quality">Graphics: high</button>
@@ -22,23 +25,34 @@
   <div id="moves" role="toolbar" aria-label="Animations"></div>
   <div id="stick" aria-hidden="true"><i></i></div>
   <button id="jump">Jump</button>
+  <button id="hit">Attack</button><button id="roll">Roll</button><button id="guard">Block</button>
+  <div id="spells" role="toolbar" aria-label="Witchcraft"><button data-c="20"><b>R</b><span>Fire bolt</span></button><button data-c="35"><b>T</b><span>Frost ring</span></button><button data-c="60"><b>G</b><span>Lightning</span></button></div>
   <dl id="help" hidden>
     <div><dt>W A S D / arrows</dt><dd>Move</dd></div>
     <div><dt>Shift</dt><dd>Sprint</dd></div>
     <div><dt>Space</dt><dd>Jump</dd></div>
+    <div><dt>J / F / click</dt><dd>Strike; the fourth in a row is a slam</dd></div>
+    <div><dt>Jump, then attack</dt><dd>Spin dash at a monster</dd></div>
+    <div><dt>K / right button</dt><dd>Block; just in time is a parry</dd></div>
+    <div><dt>C</dt><dd>Dodge roll</dd></div>
+    <div><dt>R T G</dt><dd>Fire, frost, lightning</dd></div>
+    <div><dt>X</dt><dd>Change stick</dd></div>
     <div><dt>1 – 5</dt><dd>Animations, press again to stop</dd></div>
     <div><dt>Drag / Q E</dt><dd>Look around</dd></div>
     <div><dt>Scroll</dt><dd>Zoom</dd></div>
     <div><dt>M</dt><dd>Sound</dd></div>
+    <div><dt>Esc / P</dt><dd>Pause the adventure</dd></div>
   </dl>
 </div>
 
 <main id="intro">
   <h1>Bramblewood</h1>
-  <p>A quiet stretch of forest, and nobody hurrying you through it.</p>
-  <button id="go" disabled>Growing the forest…</button>
-  <p class="keys">WASD to move, Shift to sprint, Space to jump, 1–5 for animations, drag to look</p>
+  <p>Monsters have crept out from under the roots. Behind them marches a witch with an army. Pick up your staff, or just take a walk.</p>
+  <div class="pick"><button id="go" disabled>Growing the forest…</button><button id="war" hidden>Go to war</button><button id="calm" hidden>Just explore</button></div>
+  <p class="keys">WASD to move, Shift to sprint, Space to jump, J or click to strike, K to block, C to roll, R T G for magic, 1–5 for animations</p>
 </main>
+<div id="ouch"></div>
+<section id="panel" role="dialog" aria-labelledby="pHead" hidden><div><h2 id="pHead"></h2><p id="pText"></p><dl id="pStats"></dl><div id="pBtns"></div></div></section>
 <script>/*SCRIPT*/</script>
 </body>
 </html>

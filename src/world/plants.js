@@ -237,11 +237,12 @@ export function makeGrass(patchSize, count, blades, width, height, seed) {
         if (sc < .04) transformed = vec3(0.,-99.,0.);
         vG = vec4(blade.x, blade.y, field, n2(w*.9));`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vG; uniform vec3 uSunDir;')
+      .replace('#include <common>', '#include <common>\nvarying vec4 vG; uniform vec3 uSunDir; uniform float uEvil;')
       .replace('#include <color_fragment>', /* glsl */`
         vec3 lo = vec3(.05,.085,.022), hi = mix(vec3(.20,.40,.075), vec3(.40,.47,.12), vG.z*vG.z);
         hi = mix(hi, vec3(.42,.36,.17), step(.86, vG.y)*.7);
-        diffuseColor.rgb = mix(lo, hi*(.65+.6*vG.w), pow(vG.x,.85)) * (.8+.4*vG.y);`)
+        diffuseColor.rgb = mix(lo, hi*(.65+.6*vG.w), pow(vG.x,.85)) * (.8+.4*vG.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb,vec3(.5))*mix(vec3(1.25,.72,.48),vec3(1.5,.4,.25),vG.z), uEvil*.9);`)
       .replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
         vec3 Vd = normalize((vec4(vViewPosition,0.)*viewMatrix).xyz);
         reflectedLight.directDiffuse += diffuseColor.rgb*vec3(1.,.95,.5)*vG.x*pow(max(dot(-Vd,uSunDir),0.),4.)*1.6;`);
