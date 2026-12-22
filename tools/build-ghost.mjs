@@ -1,4 +1,5 @@
-// Bundles Ghost Company into ONE self-contained ghost-company.html (runs by double-click, no server).
+// Builds Ghost Company. The game is the ghost/ folder: index.html and style.css, assets/ (models, textures, fonts), and
+// game/, which this script writes: game.js from src/ and story.json from story/*.ink. --serve also opens it on a local address.
 import { build } from 'esbuild';
 import { Compiler } from 'inkjs/full';
 import fs from 'node:fs';
@@ -6,34 +7,29 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), src = path.join(root, 'ghost/src');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'ghost'), at = (...p) => path.join(root, ...p);
+const TYPE = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', webp: 'image/webp', jpg: 'image/jpeg', woff2: 'font/woff2', bin: 'application/octet-stream' };
 
-/** story.ink -> compiled JSON. Any mistake in the script stops the build and names the line. */
+/** story/*.ink -> compiled JSON. Any mistake in the script stops the build and names the line. */
 export function compileStory() {
-  const errors = [];
-  let story;
-  try { story = new Compiler(fs.readFileSync(path.join(src, 'story.ink'), 'utf8'), { errorHandler: (m) => errors.push(m) }).Compile(); } catch (e) { errors.push(e.message); }
-  if (errors.length) throw new Error(`story.ink:\n${errors.join('\n')}`);
+  const errors = [], files = fs.readdirSync(at('story')).filter((f) => f.endsWith('.ink')).sort(); let story;
+  try { story = new Compiler(files.map((f) => fs.readFileSync(at('story', f), 'utf8')).join('\n'), { errorHandler: (m) => errors.push(m) }).Compile(); } catch (e) { errors.push(e.message); }
+  if (errors.length) throw new Error(`story (${files.join(' + ')}):\n${errors.join('\n')}`);
   return story.ToJson();
 }
+/** Serves the ghost folder, and nothing outside it. */
+export const serve = (port, host = '127.0.0.1') => new Promise((done) => {
+  const s = http.createServer((q, r) => {
+    const f = path.normalize(at(decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html')));
+    if (!f.startsWith(root + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.writeHead(404); r.end(); return; }
+    r.writeHead(200, { 'content-type': TYPE[path.extname(f).slice(1)] ?? 'application/octet-stream', 'content-length': fs.statSync(f).size, 'cache-control': 'no-cache' }); fs.createReadStream(f).pipe(r);
+  }).listen(port, host, () => done(s));
+});
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const out = await build({
-    entryPoints: [path.join(src, 'main.js')],
-    bundle: true, minify: true, write: false, format: 'iife', target: 'es2022', loader: { '.webp': 'dataurl', '.bin': 'binary' }, legalComments: 'none', logLevel: 'warning',
-    plugins: [{ name: 'ink', setup(b) { b.onLoad({ filter: /story\.ink$/ }, () => ({ contents: `export default ${JSON.stringify(compileStory())}`, loader: 'js' })); } }],
-  });
-  const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-  const font = (f, name, w) => `@font-face{font-family:"${name}";font-weight:${w};font-display:block;src:url(data:font/woff2;base64,${fs.readFileSync(path.join(root, 'node_modules/@fontsource', f)).toString('base64')}) format("woff2")}`;
-  const fonts = [font('anton/files/anton-latin-400-normal.woff2', 'Anton', 400), font('barlow-condensed/files/barlow-condensed-latin-500-normal.woff2', 'Barlow Condensed', 500), font('barlow-condensed/files/barlow-condensed-latin-700-normal.woff2', 'Barlow Condensed', 700)].join('');
-  const html = fs.readFileSync(path.join(src, 'index.html'), 'utf8')
-    .replace('/*STYLE*/', () => fonts + fs.readFileSync(path.join(src, 'style.css'), 'utf8'))
-    .replace('/*SCRIPT*/', () => js);
-  const file = path.join(root, 'ghost-company.html');
-  fs.writeFileSync(file, html);
-  console.log(`ghost-company.html  ${(html.length / 1e6).toFixed(2)} MB`);
-  if (process.argv.includes('--serve')) {
-    http.createServer((_, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); fs.createReadStream(file).pipe(res); })
-      .listen(8081, '127.0.0.1', () => console.log('http://localhost:8081'));
-  }
+  fs.mkdirSync(at('game'), { recursive: true }); fs.writeFileSync(at('game/story.json'), compileStory());
+  await build({ entryPoints: [at('src/main.js')], outfile: at('game/game.js'), bundle: true, minify: true, format: 'esm', target: 'es2022', legalComments: 'none', logLevel: 'warning' });
+  let sum = 0; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory()) walk(path.join(d, e.name)); else sum += fs.statSync(path.join(d, e.name)).size; };
+  for (const d of ['assets', 'game']) walk(at(d)); console.log(`ghost/ is ready: ${(sum / 1e6).toFixed(1)} MB to download`);
+  if (process.argv.includes('--serve')) { await serve(8081); console.log('Play at http://localhost:8081'); }
 }

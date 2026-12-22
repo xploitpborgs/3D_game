@@ -96,9 +96,9 @@ This rebuilds `index.html` and serves it at http://localhost:8080. `npm run buil
 
 # Ghost Company
 
-A playable graphic novel in the same repository, in the spirit of episodic, choice-driven adventure games. Captain Eli Rusk survives an ambush on the Iran–Afghanistan border in 2012 and finds his own signature on the pay sheets of twenty-five soldiers who never existed. Most conversations run against a timer, saying nothing is an answer, and people bring up later what you did earlier. There are four endings. The towns, units and people are invented. It contains violence and adult themes.
+A second game in the same repository, in the spirit of episodic, choice-driven adventure games. Captain Eli Rusk survives an ambush on the Iran–Afghanistan border in 2012 and finds his own signature on the pay sheets of twenty-five soldiers who never existed. Most conversations run against a timer, saying nothing is an answer, and people bring up later what you did earlier. There are four endings. The towns, units and people are invented. It contains violence and adult themes.
 
-Double-click `ghost-company.html` to play. It needs a computer or phone with hardware graphics (WebGL 2). Progress saves in the browser.
+Run `npm install` once, then `npm run ghost`, and open http://localhost:8081. The game is the `ghost/` folder: any web host can serve it as it is, but browsers will not load it by double-clicking the page. It needs a computer or phone with hardware graphics (WebGL 2). Progress saves in the browser.
 
 | Input | Action |
 | --- | --- |
@@ -110,18 +110,30 @@ Double-click `ghost-company.html` to play. It needs a computer or phone with har
 
 In a fight, time slows and a prompt appears: press the letter shown before its ring closes, hammer E, or move the mark onto a target and click. On a touch screen, tap the prompts.
 
-`npm run ghost` rebuilds it and serves it at http://localhost:8081; `npm run ghost:build` only rebuilds.
+`npm run ghost` rebuilds and serves it; `npm run ghost:build` only rebuilds.
+
+```
+ghost/
+  index.html, style.css   the page and its look
+  story/                  the script, one file per episode
+  src/                    the game's code
+  assets/models/          people, vehicles, items, movement
+  assets/textures/        people, world, items, sky
+  assets/fonts/
+  game/                   built from src/ and story/: do not edit
+```
 
 | File | What to edit there |
 | --- | --- |
-| `ghost/src/story.ink` | Every line, choice and consequence |
-| `ghost/src/main.js` | Mission flow, what the script can trigger, saving, menus |
+| `ghost/story/episode-1.ink`, `episode-2.ink` | Every line, choice and consequence |
+| `ghost/src/main.js`, `ep2.js` | Mission flow, what the script can trigger, saving, menus |
 | `ghost/src/fight.js` | The prompt fights, beat by beat (`FIGHTS`) |
-| `ghost/src/people/face.js` | Expressions (`MOODS`), lip movement, blinking and eye direction. In `story.ink`, `# mood: sad` sets the speaker's face and `# react: hurt` the listener's |
-| `ghost/src/comic.js` | The comic look: brush, stepped light, shadows, outlines |
+| `ghost/src/people/face.js` | Expressions (`MOODS`), lip movement, blinking and eye direction. In the script, `# mood: sad` sets the speaker's face and `# react: hurt` the listener's |
+| `ghost/src/people/cast.js` | Skin, eyes, hair and cloth |
+| `ghost/src/film.js`, `stage.js` | Contact shade, soft background in close-ups, light and colour |
 | `ghost/src/ai.js`, `player.js` | Enemies, the player |
-| `ghost/src/world/` | Terrain, town, depot, border, materials, sky |
-| `ghost/src/people/` | Characters, movement, rifles |
-| `tools/blender/vehicles.py`, `tools/people/` | Blender scripts for the vehicles and characters, and the motion converter |
+| `ghost/src/world/` | Terrain, town, depot, border, kilns, burial ground, materials, sky |
+| `ghost/src/world/items.js` | The scanned items: `item('jerrycan', x, z, turn)` puts one down |
+| `tools/blender/`, `tools/people/`, `tools/assets/` | Blender and Python scripts that make the vehicles, characters, items and surfaces |
 
-Credits: [three.js](https://threejs.org) and [inkjs](https://github.com/y-lohse/inkjs) (MIT); bodies, skin and hair from [MakeHuman](http://www.makehumancommunity.org) (CC0); lettering in Anton and Barlow Condensed (SIL Open Font License); ground textures from [Poly Haven](https://polyhaven.com) (CC0); movement recordings from Adobe [Mixamo](https://www.mixamo.com), converted for use in this game (the original files are not included and may not be redistributed on their own); vehicles, buildings, clothing, sound and story made for this project.
+Credits: [three.js](https://threejs.org) and [inkjs](https://github.com/y-lohse/inkjs) (MIT); bodies, skin, eyebrows and hair from [MakeHuman](http://www.makehumancommunity.org) (CC0); lettering in Anton and Barlow Condensed (SIL Open Font License); skies, surfaces, plants, rocks and street items from [Poly Haven](https://polyhaven.com) (CC0); movement recordings from Adobe [Mixamo](https://www.mixamo.com), converted for use in this game (the original files are not included and may not be redistributed on their own); vehicles, buildings, clothing, sound and story made for this project.

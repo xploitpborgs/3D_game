@@ -1,24 +1,26 @@
 // Runs the ink script: lines, choices, timers, and the camera during a conversation.
 import * as THREE from 'three';
 import { Story } from 'inkjs';
-import json from './story.ink';
+let json = null;
+/** The script, compiled by tools/build-ghost.mjs from ghost/story/*.ink. */
+export async function loadStory() { json = await (await fetch('game/story.json')).json(); }
 import { ray } from './physics.js';
 import { play } from './audio.js';
 import { damp } from '../../src/util.js';
 import { turn } from './ai.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const FULL = { RUSK: 'Rusk', AMBUSHER: 'The gunman', ORTEGA: 'Corporal Ortega', YUSUF: 'Yusuf', RAHIM: 'Captain Rahim', FARZANA: 'Farzana', VOSS: 'Dale Voss', KAMRANI: 'Kamrani', NADIA: 'Nadia Karim', QASEM: 'Haji Qasem', ZALMAY: 'Zalmay', MIRWAIS: 'Mirwais', WHITAKER: 'Colonel Whitaker, on the radio', RADIO: 'Radio', GUARD: 'Guard', 'GATE GUARD': 'Gate guard' };
+const FULL = { RUSK: 'Rusk', AMBUSHER: 'The gunman', ORTEGA: 'Corporal Ortega', YUSUF: 'Yusuf', RAHIM: 'Captain Rahim', FARZANA: 'Farzana', VOSS: 'Dale Voss', KAMRANI: 'Kamrani', NADIA: 'Nadia Karim', QASEM: 'Haji Qasem', ZALMAY: 'Zalmay', MIRWAIS: 'Mirwais', WHITAKER: 'Colonel Whitaker, on the radio', RADIO: 'Radio', GUARD: 'Guard', COLE: 'Cole', COLONEL: 'Colonel Whitaker', DIGGER: 'The gravedigger', IDRIS: 'Idris', RUTH: 'Ruth Whitaker, on the phone', 'GATE GUARD': 'Gate guard' };
 export function makeTalk(G) {
   const T = { on: false, story: new Story(json) }, ui = G.ui, cam = G.st.camera; let q = null, t = 0, choices = null, left = 0, total = 0, shown = 0, shot = null, done = null, timerNext = 0;
   T.vars = T.story.variablesState; T.reset = () => { T.story.ResetState(); T.vars = T.story.variablesState; };
   T.save = () => T.story.state.ToJson(); T.load = (s) => { T.story.state.LoadJson(s); T.vars = T.story.variablesState; };
-  const holster = () => { const P = G.player, p = T.partner?.body, hot = ['checkpoint', 'gate_talk', 'opening', 'office', 'ambushed'].includes(T.knot); T.arms = [P.body.armed, p, p?.armed]; if (!hot) { P.body.armed = false; if (p) p.armed = false; } }, rearm = () => { if (!T.arms) return; const [a, p, b] = T.arms; if (G.player.body.dead < 0) G.player.body.armed = a; if (p && p.dead < 0) p.armed = b; T.arms = null; }; // nobody waves a rifle at a friend
+  const holster = () => { const P = G.player, p = T.partner?.body, hot = ['checkpoint', 'gate_talk', 'opening', 'office', 'ambushed', 'e2_colonel'].includes(T.knot); T.arms = [P.body.armed, p, p?.armed]; if (!hot) { P.body.armed = false; if (p) p.armed = false; } }, rearm = () => { if (!T.arms) return; const [a, p, b] = T.arms; if (G.player.body.dead < 0) G.player.body.armed = a; if (p && p.dead < 0) p.armed = b; T.arms = null; }; // nobody waves a rifle at a friend
   T.start = (knot, partner, after, focus = null) => { T.on = true; ui.el.epi.classList.remove('on'); T.knot = knot; T.focus = focus && V(focus.x, focus.y ?? G.player.pos.y, focus.z); T.wide = focus?.wide ?? 1; G.player.body.face.mood = null; if (partner?.body) partner.body.face.mood = null; T.partner = partner; rearm(); holster(); done = after; T.story.ChoosePathString(knot); G.mode = 'talk'; G.input.release(); ui.bars(true); ui.prompt(''); ui.cross(false, 9); G.player.body.aiming = false; G.player.body.crouchT = 0; G.player.crouched = false; G.player.body.speed = 0; choices = null; shot = null; timerNext = 0; T.next(true); };
   const tags = (list) => { for (const g of list ?? []) { const [k, ...r] = g.split(':'), v = r.join(':').trim(); if (k === 'do') G.act(v); else if (k === 'note') ui.note(v); else if (k === 'clue') G.clue(v); else if (k === 'timer') timerNext = +v; else if (k === 'mood') T.mood = v; else if (k === 'react') T.react = v; } };
   T.next = (first) => {
     if (T.hold) return; const s = T.story;
-    while (s.canContinue) { const raw = s.Continue().trim(), tg = s.currentTags; if (!raw) { tags(tg); if (T.hold) { ui.line(null, ''); return; } continue; } const m = raw.match(/^([A-Z][A-Z ]+): (.*)$/s); q = { who: m ? m[1] : null, text: m ? m[2] : raw }; T.mood = T.react = null; tags(tg); if (!T.on) return; ui.line(q.who && (FULL[q.who] ?? q.who), q.text); t = 0; shown = Math.max(1.5, q.text.length * 0.052 + 0.9); const a = G.actor(q.who); if (a) { a.say(q.text, shown - 0.5, T.mood); const o = q.who === 'RUSK' ? T.partner?.body : G.player.body; if (o && o !== a && T.react) o.face.mood = T.react; } if (q.who === 'WHITAKER' || q.who === 'RADIO') play('radio'); frame(q.who, first); first = false; return; }
+    while (s.canContinue) { const raw = s.Continue().trim(), tg = s.currentTags; if (!raw) { tags(tg); if (T.hold) { ui.line(null, ''); return; } continue; } const m = raw.match(/^([A-Z][A-Z ]+): (.*)$/s); q = { who: m ? m[1] : null, text: m ? m[2] : raw }; T.mood = T.react = null; tags(tg); if (!T.on) return; ui.line(q.who && (FULL[q.who] ?? q.who), q.text); t = 0; shown = Math.max(1.5, q.text.length * 0.052 + 0.9); const a = G.actor(q.who); if (a) { a.say(q.text, shown - 0.5, T.mood); const o = q.who === 'RUSK' ? T.partner?.body : G.player.body; if (o && o !== a && T.react) o.face.mood = T.react; } if (q.who === 'WHITAKER' || q.who === 'RADIO' || q.who === 'RUTH') play('radio'); frame(q.who, first); first = false; return; }
     const cs = s.currentChoices; if (cs.length) { const silent = cs.findIndex((c) => c.tags?.includes('silent')), vis = cs.map((c, i) => i).filter((i) => i !== silent); if (silent >= 0) vis.push(silent); T.silent = silent; choices = vis; total = left = timerNext; timerNext = 0; ui.picks(vis.map((i) => (i === silent && /^(Say nothing|Hesitate)/.test(cs[i].text) ? '…' : cs[i].text)), (i) => T.pick(i)); G.input.free(); return; }
     T.end();
   };
@@ -45,7 +47,7 @@ export function makeTalk(G) {
     if (!p && T.focus) { turn(P.body, Math.atan2(T.focus.x - P.pos.x, T.focus.z - P.pos.z), 6, dt); P.body.lookAt = T.focus.clone().setY(T.focus.y + 0.5); }
     P.body.setMode(P.body.speaking > 0.2 ? 'talk' : 'stand'); P.body.root.position.copy(P.pos); P.body.update(dt); if (p && p.body && p.body !== P.body) { p.body.root.position.copy(p.pos); p.body.update(dt); }
     if (choices) { if (total) { left -= dt; ui.timer(Math.max(0, left / total)); const b = Math.ceil(left); if (b !== T.beat && left < 6) { T.beat = b; play('beat', 0.7); } if (left <= 0) take(T.silent >= 0 ? T.silent : choices.at(-1)); } } else if (!T.hold && t > shown) T.next();
-    if (shot) { shot.t += dt; cam.position.copy(shot.from).addScaledVector(shot.side, shot.drift * Math.min(1, shot.t * 0.12)); if (shot.push) cam.position.addScaledVector(shot.push, Math.min(0.35, shot.t * 0.05)); cam.lookAt(shot.to); if (shot.roll) cam.rotateZ(shot.roll); if (shot.face) G.st.faceLight(cam.position, shot.face, 1, shot.back); else G.st.faceOff(); const f = shot.fov * (cam.aspect < 1 ? 1.4 : 1) - Math.min(3, shot.t * 0.35); if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); } P.body.root.visible = cam.position.distanceTo(P.body.headPos()) > 0.4; }
+    if (shot) { shot.t += dt; cam.position.copy(shot.from).addScaledVector(shot.side, shot.drift * Math.min(1, shot.t * 0.12)); if (shot.push) cam.position.addScaledVector(shot.push, Math.min(0.35, shot.t * 0.05)); G.st.focus = shot.fov < 40 && shot.who !== 'nar' ? cam.position.distanceTo(shot.to) : 0; cam.lookAt(shot.to); if (shot.roll) cam.rotateZ(shot.roll); if (shot.face) G.st.faceLight(cam.position, shot.face, 1, shot.back); else G.st.faceOff(); const f = shot.fov * (cam.aspect < 1 ? 1.4 : 1) - Math.min(3, shot.t * 0.35); if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); } P.body.root.visible = cam.position.distanceTo(P.body.headPos()) > 0.4; }
   };
   T.peek = () => ({ line: q, choices: choices?.map((i) => T.story.currentChoices[i].text) });
   return T;

@@ -1,11 +1,11 @@
 // Plays recorded human movement on any of our skeletons: blends clips, then hands over world-space goals for hips, spine, hands and feet.
 import * as THREE from 'three';
-import bin from '../assets/motion.bin';
+const bin = 'assets/models/motion.bin';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 export let M = null; const I = {};
 export async function loadMotion() {
-  const raw = new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), n = new DataView(raw.buffer).getUint32(0, true); M = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n))); const base = 4 + n;
+  const raw = new Uint8Array(await new Response((await fetch(bin)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), n = new DataView(raw.buffer).getUint32(0, true); M = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n))); const base = 4 + n;
   M.bones.forEach((b, i) => { I[b] = i; }); for (const c of Object.values(M.clips)) { c.Q = new Int16Array(raw.buffer, base + c.q, c.n * M.bones.length * 4); c.P = new Int16Array(raw.buffer, base + c.p, c.n * 3); c.dur = c.n / M.fps; c.sp = c.v ? Math.hypot(...c.v) : 0; }
 }
 export class Motion {

@@ -14,6 +14,23 @@ export const FIGHTS = {
     { k: 'aim', cam: 'overMe', spots: [['ribs', 1.12], ['jaw', 1.56]] },
     { k: 'aim', cam: 'low', spots: [['head', 1.6]], last: true },
   ],
+  cole1: [
+    { k: 'dir', d: 'right', cam: 'overMe', arm: 'L' },
+    { k: 'aim', cam: 'side', spots: [['ribs', 1.12], ['jaw', 1.58]] },
+    { k: 'mash', t: 6, cam: 'overHim', label: 'Break free', pose: ['block', 'choke'], gap: 0.6, end: 'shove' },
+    { k: 'dir', d: 'down', cam: 'overMe', arm: 'R', counter: true },
+    { k: 'aim', cam: 'side', spots: [['knee', 0.62], ['jaw', 1.58]], last: true },
+  ],
+  cole2: [
+    { k: 'dir', d: 'left', cam: 'overMe', arm: 'R' },
+    { k: 'dir', d: 'down', cam: 'side', arm: 'L', counter: true },
+    { k: 'mash', t: 7, cam: 'front', label: 'Break his grip', pose: ['choked', 'choke'], gap: 0.4, behind: true, end: 'elbow' },
+    { k: 'aim', cam: 'overMe', spots: [['throat', 1.48], ['ribs', 1.12]] },
+    { k: 'dir', d: 'right', cam: 'overMe', arm: 'L', counter: true },
+    { k: 'mash', t: 6, cam: 'overHim', label: 'Push him off', pose: ['block', 'choke'], gap: 0.6, end: 'shove' },
+    { k: 'dir', d: 'up', cam: 'side', drive: true },
+    { k: 'aim', cam: 'low', spots: [['head', 1.6]], last: true },
+  ],
   office: [
     { k: 'mash', t: 7, cam: 'front', label: 'Break his grip', pose: ['choked', 'choke'], gap: 0.4, behind: true, end: 'elbow' },
     { k: 'dir', d: 'right', cam: 'overMe', arm: 'R' },
@@ -25,6 +42,8 @@ export const FIGHTS = {
     { k: 'aim', cam: 'side', spots: [['jaw', 1.58]], last: true },
   ],
 };
+FIGHTS.cole2hand = FIGHTS.cole2.filter((_, i) => ![2, 4].includes(i)); // you broke his hand: he can't hold on to you
+FIGHTS.cole2help = [...FIGHTS.cole2.slice(0, 3), FIGHTS.cole2[7]];       // Zalmay does the rest
 /** at: middle of the fight. yaw: the way Rusk faces. side: which side the camera may stand on (1 or -1). */
 export function startFight(G, foe, name, { x, z, yaw, side = 1, lost = 'He was stronger.' }, onWin) {
   const P = G.player, cam = G.st.camera, ui = G.ui, beats = FIGHTS[name], u = V(Math.sin(yaw), 0, Math.cos(yaw)), s = V(u.z * side, 0, -u.x * side), y = P.pos.y;
@@ -32,7 +51,7 @@ export function startFight(G, foe, name, { x, z, yaw, side = 1, lost = 'He was s
   P.body.aiming = false; P.armed = P.body.armed = foe.body.armed = false; P.crouched = false; P.body.speed = 0; P.body.face.mood = 'angry'; foe.body.face.mood = 'rage'; ui.hint('', 0); ui.bars(true); play('alert'); let B = null, shot = null, dir = 0;
   const easy = 1 / Math.sqrt(G.hard), at = (who) => (who === P ? -1 : 1) * D.gap / 2;
   const frame = (n) => { const a = V(x, y, z), S = { front: [u.clone().multiplyScalar(1.15).addScaledVector(s, 1.2), 1.74, u.clone().multiplyScalar(-0.12), 1.5, 40], side: [s.clone().multiplyScalar(2.05).addScaledVector(u, -0.35), 1.5, V(), 1.28, 46], low: [s.clone().multiplyScalar(1.5).addScaledVector(u, -0.95), 0.5, u.clone().multiplyScalar(0.25), 1.42, 50], overMe: [u.clone().multiplyScalar(-1.45).addScaledVector(s, 1.12), 1.68, u.clone().multiplyScalar(0.45).addScaledVector(s, 0.12), 1.38, 44], overHim: [u.clone().multiplyScalar(0.95).addScaledVector(s, 1.7), 1.66, u.clone().multiplyScalar(-0.12), 1.42, 44] }[n]; shot = { from: a.clone().add(S[0]).setY(y + S[1]), to: a.clone().add(S[2]).setY(y + S[3]), fov: S[4], t: 0, roll: n === 'low' ? 0.09 * side : 0.03 * (R() - 0.5) }; };
-  const jolt = (k) => { P.shake = k; D.freeze = 0.09; if (!calm.matches) G.st.comic.uHit.value = 1; };
+  const jolt = (k) => { P.shake = k; D.freeze = 0.09; if (!calm.matches) G.st.film.uHit.value = 1; };
   const strike = (arm, hard) => { P.body.punch(arm); play('swing'); setHit(0.12, () => { foe.body.hit(arm === 'L' ? -1 : 1); foe.body.setMode('dazed'); play('punch'); if (hard) play('thud'); D.back = hard ? 0.3 : 0.14; jolt(hard ? 1 : 0.6); G.fx.dust(foe.pos.x, y + 1.3, foe.pos.z, 0.4); }); };
   const hurtMe = (n) => { D.me -= n; P.body.hit(R() < 0.5 ? 1 : -1); play('punch'); play('hurt'); jolt(1); if (D.me <= 0) { ui.qte(null); ui.bars(false); G.st.faceOff(); P.body.setMode('stand'); P.body.die(true); G.die(lost); } };
   let later = []; const setHit = (t, f) => later.push({ t, f });
@@ -49,7 +68,7 @@ export function startFight(G, foe, name, { x, z, yaw, side = 1, lost = 'He was s
   D.tap = (w) => { if (!D.live) return; if (B.k === 'mash') D.grip += 0.09; else win(w); };
   D.info = () => ({ k: B?.k, d: B?.d, live: D.live, i: D.i, n: beats.length });
   D.update = (dt0, I) => {
-    if ((D.freeze -= dt0) > 0) { if (D.freeze < 0.03) G.st.comic.uHit.value = 0; I.take('use'); return; } G.st.comic.uHit.value = 0;
+    if ((D.freeze -= dt0) > 0) { if (D.freeze < 0.03) G.st.film.uHit.value = 0; I.take('use'); return; } G.st.film.uHit.value = 0;
     D.slow += ((D.live && B.k !== 'mash' ? 0.3 : 1) - D.slow) * damp(18, dt0); const dt = dt0 * D.slow; D.t += D.live ? dt0 : dt; for (const q of [...later]) if ((q.t -= dt) <= 0) { later.splice(later.indexOf(q), 1); q.f(); if (G.mode !== 'duel') return; }
     if (D.phase === 'next') next();
     if (D.phase === 'wind' && D.t > D.wind) { D.phase = 'live'; D.live = true; D.t = 0; play('tick'); I.hit = {}; }

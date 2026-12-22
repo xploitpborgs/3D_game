@@ -17,7 +17,7 @@ export const roads = [
 ];
 const pts = roads.flatMap((r) => r.c.getSpacedPoints(Math.round(r.c.getLength() / 1.5)).map((p) => [p.x, p.z, r.w]));
 const flats = [ // [x, z, half x, half z, height, blend]
-  [-2, 1, 46, 34, 0, 26], [76, 67, 27, 25, 0.4, 14], [-121, 9, 15, 15, 1.6, 14], [92, -76, 17, 13, 1.2, 22], [47, -36, 9, 9, 0.6, 14],
+  [-2, 1, 46, 34, 0, 26], [76, 67, 27, 25, 0.4, 14], [-121, 9, 15, 15, 1.6, 14], [92, -76, 17, 13, 1.2, 22], [47, -36, 9, 9, 0.6, 14], [-8, -54, 13, 10, 0.9, 11], [18, 72, 18, 15, 0.7, 11],
 ];
 const S = 1.5, OX = -270, OZ = -220, NX = 340, NZ = 294, H = new Float32Array(NX * NZ), MASK = new Uint8Array(NX * NZ * 4);
 function raw(x, z) {
