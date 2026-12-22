@@ -45,7 +45,7 @@ export function makeStage(canvas, quality = 'high') {
       for (const L of pool) { const e = list[i++]; if (!e || e.d > 1600) { L.intensity = 0; continue; } const [x, y, z, c, pw, r, always] = e.l, k = always ? 1 : x > 84 && x < 96 && z > 73 && z < 83 ? 0.55 + 0.45 * n : n; L.position.set(x, y, z); L.color.setHex(c); L.distance = r; L.intensity = pw * k * (1 - Math.max(0, (e.d - 1200) / 400)) * (c === 0xff8a3c || always ? 0.85 + 0.15 * Math.sin(shared.uTime.value * 13 + x) * Math.sin(shared.uTime.value * 7.3) : 1); }
     },
     /** Film lighting for a face: warm from the camera side, a colour edge from behind. */
-    faceLight(from, face, k = 1) { const d = new THREE.Vector3().subVectors(face, from).setY(0).normalize(), n = sky.night; key.position.copy(from).addScaledVector(d, 0.15).add(new THREE.Vector3(-d.z * 0.8, 0.45, d.x * 0.8)); key.intensity = (3.2 + (1 - n) * 3) * k; rim.position.copy(face).addScaledVector(d, 0.95).add(new THREE.Vector3(d.z * 0.75, 0.55, -d.x * 0.75)); rim.color.setHex(n > 0.5 ? 0xff3f9a : 0xff9a5a); rim.intensity = (4 + n * 5) * k; },
+    faceLight(from, face, k = 1, back = 1) { const d = new THREE.Vector3().subVectors(face, from).setY(0).normalize(), n = sky.night; key.position.copy(from).addScaledVector(d, 0.15).add(new THREE.Vector3(-d.z * 0.8, 0.45, d.x * 0.8)); key.intensity = (3.2 + (1 - n) * 3) * k; rim.position.copy(face).addScaledVector(d, 0.95).add(new THREE.Vector3(d.z * 0.75, 0.55, -d.x * 0.75)); rim.color.setHex(n > 0.5 ? 0xff3f9a : 0xff9a5a); rim.intensity = (4 + n * 5) * k * back; },
     faceOff() { key.intensity = rim.intensity = 0; },
     render(dt) { composer.render(dt); },
     compile() { return renderer.compileAsync?.(scene, camera); },

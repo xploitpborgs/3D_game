@@ -15,11 +15,11 @@ export const FIGHTS = {
     { k: 'aim', cam: 'low', spots: [['head', 1.6]], last: true },
   ],
   office: [
-    { k: 'mash', t: 7, cam: 'low', label: 'Break his grip', pose: ['choked', 'choke'], gap: 0.4, behind: true, end: 'elbow' },
+    { k: 'mash', t: 7, cam: 'front', label: 'Break his grip', pose: ['choked', 'choke'], gap: 0.4, behind: true, end: 'elbow' },
     { k: 'dir', d: 'right', cam: 'overMe', arm: 'R' },
     { k: 'dir', d: 'left', cam: 'overMe', arm: 'L', counter: true },
     { k: 'aim', cam: 'side', spots: [['throat', 1.48], ['ribs', 1.12]] },
-    { k: 'dir', d: 'down', cam: 'low', arm: 'R', counter: true },
+    { k: 'dir', d: 'down', cam: 'overMe', arm: 'R', counter: true },
     { k: 'mash', t: 6, cam: 'overHim', label: 'Push him off', pose: ['block', 'choke'], gap: 0.6, end: 'shove' },
     { k: 'dir', d: 'up', cam: 'side', drive: true },
     { k: 'aim', cam: 'side', spots: [['jaw', 1.58]], last: true },
@@ -31,7 +31,7 @@ export function startFight(G, foe, name, { x, z, yaw, side = 1, lost = 'He was s
   const D = { me: 100, foe, i: -1, phase: 'next', t: 0, wait: 0, gap: 0.98, lean: 0, back: 0, slow: 1, freeze: 0, grip: 0, aim: { x: 0, y: 0 }, live: false }; G.duel = D; foe.ghost = true; foe.body.detail(0); foe.body.speed = 0; foe.body.aiming = false;
   P.body.aiming = false; P.armed = P.body.armed = foe.body.armed = false; P.crouched = false; P.body.speed = 0; P.body.face.mood = 'angry'; foe.body.face.mood = 'rage'; ui.hint('', 0); ui.bars(true); play('alert'); let B = null, shot = null, dir = 0;
   const easy = 1 / Math.sqrt(G.hard), at = (who) => (who === P ? -1 : 1) * D.gap / 2;
-  const frame = (n) => { const a = V(x, y, z), S = { side: [s.clone().multiplyScalar(2.05).addScaledVector(u, -0.35), 1.5, V(), 1.28, 46], low: [s.clone().multiplyScalar(1.5).addScaledVector(u, -0.95), 0.5, u.clone().multiplyScalar(0.25), 1.42, 50], overMe: [u.clone().multiplyScalar(-1.45).addScaledVector(s, 1.12), 1.68, u.clone().multiplyScalar(0.45).addScaledVector(s, 0.12), 1.38, 44], overHim: [u.clone().multiplyScalar(1.45).addScaledVector(s, 1.05), 1.62, u.clone().multiplyScalar(-0.45).addScaledVector(s, 0.12), 1.36, 44] }[n]; shot = { from: a.clone().add(S[0]).setY(y + S[1]), to: a.clone().add(S[2]).setY(y + S[3]), fov: S[4], t: 0, roll: n === 'low' ? 0.09 * side : 0.03 * (R() - 0.5) }; };
+  const frame = (n) => { const a = V(x, y, z), S = { front: [u.clone().multiplyScalar(1.15).addScaledVector(s, 1.2), 1.74, u.clone().multiplyScalar(-0.12), 1.5, 40], side: [s.clone().multiplyScalar(2.05).addScaledVector(u, -0.35), 1.5, V(), 1.28, 46], low: [s.clone().multiplyScalar(1.5).addScaledVector(u, -0.95), 0.5, u.clone().multiplyScalar(0.25), 1.42, 50], overMe: [u.clone().multiplyScalar(-1.45).addScaledVector(s, 1.12), 1.68, u.clone().multiplyScalar(0.45).addScaledVector(s, 0.12), 1.38, 44], overHim: [u.clone().multiplyScalar(0.95).addScaledVector(s, 1.7), 1.66, u.clone().multiplyScalar(-0.12), 1.42, 44] }[n]; shot = { from: a.clone().add(S[0]).setY(y + S[1]), to: a.clone().add(S[2]).setY(y + S[3]), fov: S[4], t: 0, roll: n === 'low' ? 0.09 * side : 0.03 * (R() - 0.5) }; };
   const jolt = (k) => { P.shake = k; D.freeze = 0.09; if (!calm.matches) G.st.comic.uHit.value = 1; };
   const strike = (arm, hard) => { P.body.punch(arm); play('swing'); setHit(0.12, () => { foe.body.hit(arm === 'L' ? -1 : 1); foe.body.setMode('dazed'); play('punch'); if (hard) play('thud'); D.back = hard ? 0.3 : 0.14; jolt(hard ? 1 : 0.6); G.fx.dust(foe.pos.x, y + 1.3, foe.pos.z, 0.4); }); };
   const hurtMe = (n) => { D.me -= n; P.body.hit(R() < 0.5 ? 1 : -1); play('punch'); play('hurt'); jolt(1); if (D.me <= 0) { ui.qte(null); ui.bars(false); G.st.faceOff(); P.body.setMode('stand'); P.body.die(true); G.die(lost); } };
@@ -61,7 +61,7 @@ export function startFight(G, foe, name, { x, z, yaw, side = 1, lost = 'He was s
     if (G.mode !== 'duel' || G.duel !== D) return;
     D.gap += (D.want - D.gap) * damp(9, dt); D.back *= Math.exp(-2.4 * dt); dir += (D.lean - dir) * damp(13, dt); const me = V(x, y, z).addScaledVector(u, at(P)).addScaledVector(s, -dir * side), him = V(x, y, z).addScaledVector(u, at(foe) + D.back); if (D.behind) { him.copy(V(x, y, z).addScaledVector(u, -D.gap / 2 - 0.12)); me.copy(V(x, y, z).addScaledVector(u, D.gap / 2 - 0.12)); }
     P.pos.set(me.x, y, me.z); foe.pos.set(him.x, y, him.z); const a = Math.atan2(u.x, u.z); P.body.root.rotation.y = a; foe.body.root.rotation.y = D.behind ? a : a + Math.PI; for (const q of [P, foe]) { q.body.root.position.copy(q.pos); q.body.root.visible = true; q.body.update(dt); }
-    shot.t += dt0; cam.position.copy(shot.from).addScaledVector(shot.to.clone().sub(shot.from).normalize(), Math.min(0.28, shot.t * 0.12)); P.shake *= Math.exp(-6 * dt0); const k = P.shake * 0.06; cam.position.add(V((R() - 0.5) * k, (R() - 0.5) * k, (R() - 0.5) * k)); cam.lookAt(shot.to); cam.rotateZ(shot.roll); G.st.faceLight(cam.position, (B?.cam === 'overHim' ? P : foe).body.headPos(), 0.9); cam.fov = lerp(cam.fov, shot.fov * (cam.aspect < 1 ? 1.4 : 1) * (D.live ? 0.93 : 1), shot.t < 0.05 ? 1 : damp(6, dt0)); cam.updateProjectionMatrix(); G.st.faceLight(cam.position, V(x, y + 1.4, z), 0.9);
+    shot.t += dt0; cam.position.copy(shot.from).addScaledVector(shot.to.clone().sub(shot.from).normalize(), Math.min(0.28, shot.t * 0.12)); P.shake *= Math.exp(-6 * dt0); const k = P.shake * 0.06; cam.position.add(V((R() - 0.5) * k, (R() - 0.5) * k, (R() - 0.5) * k)); cam.lookAt(shot.to); cam.rotateZ(shot.roll); G.st.faceLight(cam.position, (B?.cam === 'overHim' ? P : foe).body.headPos(), 1.15, 0.35); cam.fov = lerp(cam.fov, shot.fov * (cam.aspect < 1 ? 1.4 : 1) * (D.live ? 0.93 : 1), shot.t < 0.05 ? 1 : damp(6, dt0)); cam.updateProjectionMatrix();
   };
   const over = () => { G.st.faceOff(); ui.qte(null); ui.bars(false); G.duel = null; D.over = true; P.body.face.mood = foe.body.face.mood = null; foe.ghost = false; P.armed = P.body.armed = true; P.body.setMode('stand'); P.snap = true; P.camYaw = yaw; onWin(); };
   frame(beats[0].cam); return D;

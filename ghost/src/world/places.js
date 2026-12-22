@@ -19,7 +19,7 @@ function convoy(scene) {
   p = at.at(1.4, 15); T.truck(p.x, p.z, y - 0.5, { burnt: true }); smokes.push([p.x, 2.2, p.z, 1]);
   for (let i = 0; i < 16; i++) { const q = at.at((R() - 0.5) * 13, -4 + R() * 24); if (i % 3) put(BURNT, block(0.3 + R() * 0.8, 0.05, 0.2 + R() * 0.5), q.x, heightAt(q.x, q.z) + 0.02, q.z, { ry: R() * 6, rx: (R() - 0.5) * 0.5, color: 0x2a201a }); else put(RUBBER, new THREE.TorusGeometry(0.4, 0.15, 8, 18).rotateX(PI / 2), q.x, heightAt(q.x, q.z) + 0.13, q.z, { color: 0x161412 }); }
   for (const [a, b] of [[4.2, 10.5], [5.1, 11.4], [4.4, 12.2]]) { const q = at.at(a, b); T.crate(q.x, q.z, 0.75, 0.4 + R(), undefined, 0x69704a); }
-  P.crates = at.at(3.4, 11.4); P.ortega = at.at(2.05, -8.6); P.ortegaYaw = y + PI / 2; P.yusuf = at.at(-3.4, 4.6); P.yusufYaw = y - PI / 2 + 0.35;
+  P.crates = at.at(3.4, 11.4); P.cratesMid = { ...at.at(4.6, 11.4), wide: 1.8 }; P.ortega = at.at(2.05, -8.6); P.ortegaYaw = y + PI / 2; P.yusuf = at.at(-3.4, 4.6); P.yusufYaw = y - PI / 2 + 0.35;
   P.manifest = at.at(4.3, 1.6); { const q = P.manifest; put(IRON, block(0.5, 0.2, 0.36), q.x, heightAt(q.x, q.z), q.z, { color: 0x4d5a3c, ry: 0.5 }); put(IRON, block(0.5, 0.03, 0.36), q.x - 0.1, heightAt(q.x, q.z) + 0.16, q.z - 0.24, { color: 0x4d5a3c, ry: 0.5, rx: -1.2 }); put(CLOTH, box(0.4, 0.05, 0.27), q.x, heightAt(q.x, q.z) + 0.17, q.z, { color: 0xeee6d0, ry: 0.55 }); }
 }
 function checkpoint(scene) {
