@@ -7,6 +7,7 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "start": "node tools/build.mjs --serve",
+    "voices": "node tools/voices.mjs",
     "ghost:build": "node tools/build-ghost.mjs",
     "ghost": "node tools/build-ghost.mjs --serve"
   },

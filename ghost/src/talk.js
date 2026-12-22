@@ -5,7 +5,7 @@ let json = null;
 /** The script, compiled by tools/build-ghost.mjs from ghost/story/*.ink. */
 export async function loadStory() { json = await (await fetch('game/story.json')).json(); }
 import { ray } from './physics.js';
-import { play } from './audio.js';
+import { play, audio } from './audio.js';
 import { damp } from '../../src/util.js';
 import { turn } from './ai.js';
 
@@ -20,15 +20,15 @@ export function makeTalk(G) {
   const tags = (list) => { for (const g of list ?? []) { const [k, ...r] = g.split(':'), v = r.join(':').trim(); if (k === 'do') G.act(v); else if (k === 'note') ui.note(v); else if (k === 'clue') G.clue(v); else if (k === 'timer') timerNext = +v; else if (k === 'mood') T.mood = v; else if (k === 'react') T.react = v; } };
   T.next = (first) => {
     if (T.hold) return; const s = T.story;
-    while (s.canContinue) { const raw = s.Continue().trim(), tg = s.currentTags; if (!raw) { tags(tg); if (T.hold) { ui.line(null, ''); return; } continue; } const m = raw.match(/^([A-Z][A-Z ]+): (.*)$/s); q = { who: m ? m[1] : null, text: m ? m[2] : raw }; T.mood = T.react = null; tags(tg); if (!T.on) return; ui.line(q.who && (FULL[q.who] ?? q.who), q.text); t = 0; shown = Math.max(1.5, q.text.length * 0.052 + 0.9); const a = G.actor(q.who); if (a) { a.say(q.text, shown - 0.5, T.mood); const o = q.who === 'RUSK' ? T.partner?.body : G.player.body; if (o && o !== a && T.react) o.face.mood = T.react; } if (q.who === 'WHITAKER' || q.who === 'RADIO' || q.who === 'RUTH') play('radio'); frame(q.who, first); first = false; return; }
+    while (s.canContinue) { const raw = s.Continue().trim(), tg = s.currentTags; if (!raw) { tags(tg); if (T.hold) { ui.line(null, ''); return; } continue; } const m = raw.match(/^([A-Z][A-Z ]+): (.*)$/s); q = { who: m ? m[1] : null, text: m ? m[2] : raw }; T.mood = T.react = null; tags(tg); if (!T.on) return; ui.line(q.who && (FULL[q.who] ?? q.who), q.text); t = 0; shown = Math.max(1.5, q.text.length * 0.052 + 0.9); const a = G.actor(q.who); if (q.who) { const mine = q; audio.say(q.who, q.text, (sec) => { if (!sec || q !== mine || !T.on) return; t = 0; shown = sec + 0.45; if (a) a.say(mine.text, sec, T.mood); }); } else audio.hush(); if (a) { a.say(q.text, shown - 0.5, T.mood); const o = q.who === 'RUSK' ? T.partner?.body : G.player.body; if (o && o !== a && T.react) o.face.mood = T.react; } if (q.who === 'WHITAKER' || q.who === 'RADIO' || q.who === 'RUTH') play('radio'); frame(q.who, first); first = false; return; }
     const cs = s.currentChoices; if (cs.length) { const silent = cs.findIndex((c) => c.tags?.includes('silent')), vis = cs.map((c, i) => i).filter((i) => i !== silent); if (silent >= 0) vis.push(silent); T.silent = silent; choices = vis; total = left = timerNext; timerNext = 0; ui.picks(vis.map((i) => (i === silent && /^(Say nothing|Hesitate)/.test(cs[i].text) ? '…' : cs[i].text)), (i) => T.pick(i)); G.input.free(); return; }
     T.end();
   };
   T.pick = (i) => { if (!choices || choices[i] === undefined) return; const c = choices[i]; take(c); };
-  const take = (c) => { choices = null; ui.timer(null); ui.picks([]); play('choose'); T.story.ChooseChoiceIndex(c); T.next(); };
-  T.skip = () => { if (T.on && !choices && t > 0.25 && !T.hold) { const a = G.actor(q?.who); if (a) a.speaking = 0; T.next(); } };
-  T.end = () => { T.on = false; rearm(); shot = null; G.st.faceOff(); ui.talkOff(); ui.bars(false); G.player.snap = true; G.player.body.face.mood = null; if (G.mode === 'talk') { G.mode = 'play'; G.relock(); } const f = done; done = null; f?.(); };
-  T.abort = () => { T.on = false; T.arms = null; G.st.faceOff(); T.hold = false; choices = null; shot = null; done = null; ui.talkOff(); ui.bars(false); };
+  const take = (c) => { audio.hush(); choices = null; ui.timer(null); ui.picks([]); play('choose'); T.story.ChooseChoiceIndex(c); T.next(); };
+  T.skip = () => { if (T.on && !choices && t > 0.25 && !T.hold) { const a = G.actor(q?.who); if (a) a.speaking = 0; audio.hush(); T.next(); } };
+  T.end = () => { audio.hush(); T.on = false; rearm(); shot = null; G.st.faceOff(); ui.talkOff(); ui.bars(false); G.player.snap = true; G.player.body.face.mood = null; if (G.mode === 'talk') { G.mode = 'play'; G.relock(); } const f = done; done = null; f?.(); };
+  T.abort = () => { audio.hush(); T.on = false; T.arms = null; G.st.faceOff(); T.hold = false; choices = null; shot = null; done = null; ui.talkOff(); ui.bars(false); };
   function frame(who, cut) { // over the listener's shoulder, towards whoever is talking
     for (const q of [G.player, T.partner, G.actorNpc(who)]) if (q?.body && !q.gone) { q.body.root.position.copy(q.pos); if (q !== G.player && !q.hidden) { q.body.root.visible = true; q.body.detail(0); } q.body.root.updateMatrixWorld(true); }
     const P = G.player, partner = T.partner && !T.partner.gone ? T.partner : null, sp = who === 'RUSK' ? P : G.actorNpc(who) ?? partner; if (!partner && T.focus) { // looking at a thing: the thing, then what it does to his face

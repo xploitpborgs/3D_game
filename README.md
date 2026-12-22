@@ -119,6 +119,8 @@ ghost/
   src/                    the game's code
   assets/models/          people, vehicles, items, movement
   assets/textures/        people, world, items, sky
+  assets/sounds/          shots, steps, wind, music: made by tools/assets/sounds.py
+  assets/voices/          who sounds like what (cast.json) and the recorded lines
   assets/fonts/
   game/                   built from src/ and story/: do not edit
 ```
@@ -134,8 +136,20 @@ ghost/
 | `ghost/src/people/cast.js` | Skin, eyes, hair and cloth |
 | `ghost/src/film.js`, `stage.js` | Contact shade, soft background in close-ups, light and colour |
 | `ghost/src/ai.js`, `player.js` | Enemies, the player |
+| `ghost/src/audio.js` | Sound: `FILES` sets how loud each one is and how far it carries |
 | `ghost/src/world/` | Terrain, town, depot, border, kilns, burial ground, materials, sky |
 | `ghost/src/world/items.js` | The scanned items: `item('jerrycan', x, z, turn)` puts one down |
 | `tools/blender/`, `tools/people/`, `tools/assets/` | Blender and Python scripts that make the vehicles, characters, items and surfaces |
 
-Credits: [three.js](https://threejs.org) and [inkjs](https://github.com/y-lohse/inkjs) (MIT); bodies, skin, eyebrows and hair from [MakeHuman](http://www.makehumancommunity.org) (CC0); lettering in Anton and Barlow Condensed (SIL Open Font License); skies, surfaces, plants, rocks and street items from [Poly Haven](https://polyhaven.com) (CC0); movement recordings from Adobe [Mixamo](https://www.mixamo.com), converted for use in this game (the original files are not included and may not be redistributed on their own); vehicles, buildings, clothing, sound and story made for this project.
+### Voices
+
+The game speaks every line that has a recording in `ghost/assets/voices/`; the others stay as text. [Voice Studio](https://github.com/debpalash/VoiceStudio) can make them for free. On the computer it runs on, with the app open:
+
+```
+npm run voices -- --try     one line per character, to hear if the voices fit
+npm run voices              all the lines; stop any time, run it again to go on
+```
+
+`ghost/assets/voices/cast.json` says how each character sounds. To change one, edit it, delete its `voice`, and run `npm run voices -- --redo NAME`. Lines changed in the script are recorded the next time. Only use voices you made or are allowed to use.
+
+Credits: [three.js](https://threejs.org) and [inkjs](https://github.com/y-lohse/inkjs) (MIT); bodies, skin, eyebrows and hair from [MakeHuman](http://www.makehumancommunity.org) (CC0); lettering in Anton and Barlow Condensed (SIL Open Font License); skies, surfaces, plants, rocks and street items from [Poly Haven](https://polyhaven.com) (CC0); sound effects built from [SFX Kit by Wyzowl](https://github.com/wyzowl/sfx-kit) (CC0); music, dogs, birds and door creak played with the Fluid R3 soundfont by Frank Wen (MIT); movement recordings from Adobe [Mixamo](https://www.mixamo.com), converted for use in this game (the original files are not included and may not be redistributed on their own); vehicles, buildings, clothing, sound and story made for this project.

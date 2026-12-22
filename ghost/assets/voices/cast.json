@@ -1,0 +1,27 @@
+{
+  "about": "Who sounds like what. 'sounds' is what Voice Studio is asked for: gender, age, pitch, accent. After the first run 'voice' holds the saved voice; to use another one from Voice Studio, put its id there and run again with --redo NAME. Use only voices you made or are allowed to use, never a real person's without their permission.",
+  "cast": {
+    "RUSK": { "sounds": "male, middle-aged, low pitch, american accent" },
+    "NADIA": { "sounds": "female, young adult, moderate pitch, british accent" },
+    "RAHIM": { "sounds": "male, middle-aged, low pitch, indian accent" },
+    "FARZANA": { "sounds": "female, middle-aged, low pitch, indian accent" },
+    "VOSS": { "sounds": "male, middle-aged, moderate pitch, american accent" },
+    "ORTEGA": { "sounds": "male, young adult, moderate pitch, american accent" },
+    "KAMRANI": { "sounds": "male, middle-aged, very low pitch, british accent" },
+    "YUSUF": { "sounds": "male, young adult, moderate pitch, indian accent" },
+    "QASEM": { "sounds": "male, elderly, very low pitch, indian accent" },
+    "COLONEL": { "sounds": "male, elderly, low pitch, american accent" },
+    "WHITAKER": { "same": "COLONEL" },
+    "COLE": { "sounds": "male, young adult, low pitch, american accent" },
+    "IDRIS": { "sounds": "male, young adult, high pitch, indian accent" },
+    "GATE GUARD": { "sounds": "male, young adult, low pitch, indian accent" },
+    "DIGGER": { "sounds": "male, elderly, low pitch, indian accent" },
+    "GUARD": { "sounds": "male, young adult, low pitch, indian accent" },
+    "MIRWAIS": { "sounds": "male, elderly, moderate pitch, indian accent" },
+    "ZALMAY": { "sounds": "male, middle-aged, very low pitch, indian accent" },
+    "RADIO": { "sounds": "male, young adult, moderate pitch, american accent" },
+    "RUTH": { "sounds": "female, middle-aged, low pitch, american accent" },
+    "AMBUSHER": { "sounds": "male, young adult, moderate pitch, indian accent" },
+    "GUNMAN": { "sounds": "male, middle-aged, low pitch, indian accent" }
+  }
+}
