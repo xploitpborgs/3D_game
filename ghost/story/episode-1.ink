@@ -609,7 +609,8 @@ The depot burns behind you. Your radio has been talking for a while.
   RAHIM: I went back to the convoy, Captain. I found the box you opened. I know whose name is on the sheets. # mood: angry
 }
 { rahim == "truth":
-  RAHIM: { rahim_hurt: He's holding his side, and grinning. } Fifteen men are watching what you do next. # mood: warm
+  { rahim_hurt: He's holding his side, and grinning. }
+  RAHIM: Fifteen men are watching what you do next. # mood: warm
 }
 WHITAKER: Rusk, this is Colonel Whitaker. Outstanding work. Bring whatever you've found straight to me. Nobody else. That's an order.
 { nadia == "unmet" || nadia == "cold":

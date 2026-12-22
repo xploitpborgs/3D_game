@@ -120,7 +120,7 @@ ghost/
   assets/models/          people, vehicles, items, movement
   assets/textures/        people, world, items, sky
   assets/sounds/          shots, steps, wind, music: made by tools/assets/sounds.py
-  assets/voices/          who sounds like what (cast.json) and the recorded lines
+  assets/voices/          who sounds like what (cast.json) and every spoken line
   assets/fonts/
   game/                   built from src/ and story/: do not edit
 ```
@@ -143,13 +143,15 @@ ghost/
 
 ### Voices
 
-The game speaks every line that has a recording in `ghost/assets/voices/`; the others stay as text. [Voice Studio](https://github.com/debpalash/VoiceStudio) can make them for free. On the computer it runs on, with the app open:
+Every spoken line has a voice, made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open speech model. `ghost/assets/voices/cast.json` says how each character sounds: a mix of voices, a pitch and a speed. After changing the script or a voice:
 
 ```
-npm run voices -- --try     one line per character, to hear if the voices fit
-npm run voices              all the lines; stop any time, run it again to go on
+node tools/assets/phonemes.mjs MISAKI-JS > lines.json
+python tools/assets/voices.py lines.json KOKORO.onnx VOICES ghost/assets/voices NADIA,RAHIM
 ```
 
-`ghost/assets/voices/cast.json` says how each character sounds. To change one, edit it, delete its `voice`, and run `npm run voices -- --redo NAME`. Lines changed in the script are recorded the next time. Only use voices you made or are allowed to use.
+`tools/assets/voices.py` says where the model comes from. A speech recogniser listens to every line and has it spoken again if the words are not clear. A line without a voice is shown as text.
 
-Credits: [three.js](https://threejs.org) and [inkjs](https://github.com/y-lohse/inkjs) (MIT); bodies, skin, eyebrows and hair from [MakeHuman](http://www.makehumancommunity.org) (CC0); lettering in Anton and Barlow Condensed (SIL Open Font License); skies, surfaces, plants, rocks and street items from [Poly Haven](https://polyhaven.com) (CC0); sound effects built from [SFX Kit by Wyzowl](https://github.com/wyzowl/sfx-kit) (CC0); music, dogs, birds and door creak played with the Fluid R3 soundfont by Frank Wen (MIT); movement recordings from Adobe [Mixamo](https://www.mixamo.com), converted for use in this game (the original files are not included and may not be redistributed on their own); vehicles, buildings, clothing, sound and story made for this project.
+[Voice Studio](https://github.com/debpalash/VoiceStudio) can record the lines instead: with the app open on your own computer, `npm run voices -- --try` does one line per character and `npm run voices` does them all. The game then uses those.
+
+Credits: [three.js](https://threejs.org) and [inkjs](https://github.com/y-lohse/inkjs) (MIT); bodies, skin, eyebrows and hair from [MakeHuman](http://www.makehumancommunity.org) (CC0); lettering in Anton and Barlow Condensed (SIL Open Font License); skies, surfaces, plants, rocks and street items from [Poly Haven](https://polyhaven.com) (CC0); voices made with Kokoro-82M (Apache 2.0) and pronunciation from [misaki-js](https://www.npmjs.com/package/misaki-js) (Apache 2.0); sound effects built from [SFX Kit by Wyzowl](https://github.com/wyzowl/sfx-kit) (CC0); music, dogs, birds and door creak played with the Fluid R3 soundfont by Frank Wen (MIT); movement recordings from Adobe [Mixamo](https://www.mixamo.com), converted for use in this game (the original files are not included and may not be redistributed on their own); vehicles, buildings, clothing, sound and story made for this project.

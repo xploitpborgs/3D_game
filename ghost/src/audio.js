@@ -6,7 +6,10 @@ let ac = null, out, sfx, mus, vox, noise, rev, lvl = { sfx: 1, music: 0.8 }, voi
 /** name: [how many versions, volume, how far it carries in metres] */
 const FILES = { shot: [3, 1.5, 110], 'shot-far': [2, 0.8, 240], ak: [3, 1.6, 120], 'ak-far': [2, 0.85, 260], crack: [3, 0.6, 30], dirt: [3, 0.5, 34], metal: [3, 0.4, 44], body: [2, 0.6, 40], dry: [1, 0.35], reload: [1, 0.7], sand: [6, 0.28, 18], floor: [5, 0.24, 20], swing: [3, 0.4], punch: [3, 1.2], block: [2, 0.6], thud: [2, 0.5, 34], beat: [1, 0.5], tick: [1, 0.25], ui: [1, 0.2], choose: [1, 0.22], clue: [1, 0.4], alert: [1, 0.4], radio: [1, 0.22], door: [1, 0.6, 44], crash: [1, 0.9, 60], boom: [1, 1.8, 200], title: [1, 0.7], dog: [2, 0.13], bird: [2, 0.05], heli: [1, 0.1], volley: [2, 0.13] };
 const LOOPS = { wind: [24, 0], storm: [16, 0], fire: [12, 0], 'music-calm': [160 / 3, 1], 'music-danger': [160 / 3, 1], 'music-warm': [160 / 3, 1] }, PAD = 0.2; // seconds of the loop itself; the file has PAD more at both ends
-const buf = {}, last = {}, loops = {};
+const buf = {}, last = {}, loops = {}, reels = {};
+const bytes = async (f) => { const r = await fetch(`assets/voices/${f}`); if (!r.ok) throw new Error(f); return r.arrayBuffer(); };
+/** All of one character's lines, in one file; voices.json says from which byte, and how many. */
+const reel = (who) => (reels[who] ??= bytes(`${who}.mp3`).catch((e) => { delete reels[who]; throw e; }));
 const load = async (name) => { try { const r = await fetch(`assets/${name}.mp3`); return r.ok ? await ac.decodeAudioData(await r.arrayBuffer()) : null; } catch { return null; } };
 async function loadAll() {
   await Promise.all(Object.entries(FILES).flatMap(([n, [k]]) => Array.from({ length: k }, async (_, i) => { const b = await load(`sounds/${k > 1 ? `${n}-${i + 1}` : n}`); if (b) (buf[n] ??= []).push(b); })));
@@ -20,7 +23,7 @@ export const audio = {
     sfx = ac.createGain(); mus = ac.createGain(); sfx.connect(out); mus.connect(out); audio.volumes(lvl.sfx, lvl.music);
     noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const ir = ac.createBuffer(2, ac.sampleRate * 1.8, ac.sampleRate); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); for (let i = 0; i < q.length; i++) { const t = i / ac.sampleRate; q[i] = (Math.random() * 2 - 1) * Math.exp(-t * 3.4) * (Math.sin(t * 38) > 0.86 ? 1.6 : 0.5); } } rev = ac.createConvolver(); rev.buffer = ir; const rg = ac.createGain(); rg.gain.value = 0.5; rev.connect(rg).connect(sfx);
-    vox = ac.createGain(); vox.connect(out); audio.volumes(lvl.sfx, lvl.music); loadAll(); setInterval(life, 1000); fetch('assets/voices/voices.json').then((r) => (r.ok ? r.json() : null)).then((v) => { voices = v?.lines ?? null; }).catch(() => {});
+    vox = ac.createGain(); vox.connect(out); audio.volumes(lvl.sfx, lvl.music); loadAll(); setInterval(life, 1000); fetch('assets/voices/voices.json').then((r) => (r.ok ? r.json() : null)).then(async (v) => { voices = v?.lines ?? null; for (const w of new Set(Object.values(voices ?? {}).filter(Array.isArray).map((e) => e[0]))) await reel(w).catch(() => {}); }).catch(() => {});
   },
   volumes(s, m) { lvl = { sfx: s, music: m }; if (ac) { sfx.gain.value = s; mus.gain.value = m * 0.5; if (vox) vox.gain.value = s; } },
   pause(on) { if (ac) on ? ac.suspend() : ac.resume(); },
@@ -33,7 +36,7 @@ export const audio = {
   /** Says a line aloud if there is a recording of it. `ready(seconds)` is called when it starts, or with 0 if there is none. */
   async say(who, text, ready, at) {
     audio.hush(); const key = voiceKey(who, text), ext = voices?.[key]; if (!ac || !ext) { ready?.(0); return; } const me = said = {};
-    let b = null; try { const r = await fetch(`assets/voices/${key}.${ext}`); if (r.ok) b = await ac.decodeAudioData(await r.arrayBuffer()); } catch { /* no voice, only the words */ }
+    let b = null; try { b = await ac.decodeAudioData(typeof ext === 'string' ? await bytes(`${key}.${ext}`) : (await reel(ext[0])).slice(ext[1], ext[1] + ext[2])); } catch { /* no voice, only the words */ }
     if (said !== me) return; if (!b) { said = null; ready?.(0); return; } const s = ac.createBufferSource(); s.buffer = b; me.s = s; s.onended = () => { if (said === me) said = null; };
     if (['WHITAKER', 'RADIO', 'RUTH'].includes(who)) { const hi = ac.createBiquadFilter(), lo = ac.createBiquadFilter(), g = ac.createGain(); hi.type = 'highpass'; hi.frequency.value = 420; lo.type = 'lowpass'; lo.frequency.value = 2900; g.gain.value = 1.3; s.connect(hi).connect(lo).connect(g).connect(vox); } else s.connect(at ? place(at.x, at.z, 60, vox) : vox);
     s.start(); ready?.(b.duration);

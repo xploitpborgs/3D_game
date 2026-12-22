@@ -1,27 +1,137 @@
 {
-  "about": "Who sounds like what. 'sounds' is what Voice Studio is asked for: gender, age, pitch, accent. After the first run 'voice' holds the saved voice; to use another one from Voice Studio, put its id there and run again with --redo NAME. Use only voices you made or are allowed to use, never a real person's without their permission.",
-  "cast": {
-    "RUSK": { "sounds": "male, middle-aged, low pitch, american accent" },
-    "NADIA": { "sounds": "female, young adult, moderate pitch, british accent" },
-    "RAHIM": { "sounds": "male, middle-aged, low pitch, indian accent" },
-    "FARZANA": { "sounds": "female, middle-aged, low pitch, indian accent" },
-    "VOSS": { "sounds": "male, middle-aged, moderate pitch, american accent" },
-    "ORTEGA": { "sounds": "male, young adult, moderate pitch, american accent" },
-    "KAMRANI": { "sounds": "male, middle-aged, very low pitch, british accent" },
-    "YUSUF": { "sounds": "male, young adult, moderate pitch, indian accent" },
-    "QASEM": { "sounds": "male, elderly, very low pitch, indian accent" },
-    "COLONEL": { "sounds": "male, elderly, low pitch, american accent" },
-    "WHITAKER": { "same": "COLONEL" },
-    "COLE": { "sounds": "male, young adult, low pitch, american accent" },
-    "IDRIS": { "sounds": "male, young adult, high pitch, indian accent" },
-    "GATE GUARD": { "sounds": "male, young adult, low pitch, indian accent" },
-    "DIGGER": { "sounds": "male, elderly, low pitch, indian accent" },
-    "GUARD": { "sounds": "male, young adult, low pitch, indian accent" },
-    "MIRWAIS": { "sounds": "male, elderly, moderate pitch, indian accent" },
-    "ZALMAY": { "sounds": "male, middle-aged, very low pitch, indian accent" },
-    "RADIO": { "sounds": "male, young adult, moderate pitch, american accent" },
-    "RUTH": { "sounds": "female, middle-aged, low pitch, american accent" },
-    "AMBUSHER": { "sounds": "male, young adult, moderate pitch, indian accent" },
-    "GUNMAN": { "sounds": "male, middle-aged, low pitch, indian accent" }
+ "about": "Who sounds like what. 'mix', 'pitch' (semitones) and 'speed' are for tools/assets/voices.py, which makes the voices in the game with Kokoro. 'sounds' is what Voice Studio is asked for by tools/voices.mjs instead: gender, age, pitch, accent; after its first run 'voice' holds the voice saved there. Use only voices you made or are allowed to use, never a real person's without their permission.",
+ "cast": {
+  "RUSK": {
+   "sounds": "male, middle-aged, low pitch, american accent",
+   "mix": { "am_michael": 0.65, "am_onyx": 0.35 },
+   "pitch": -0.8,
+   "speed": 0.97
+  },
+  "NADIA": {
+   "sounds": "female, young adult, moderate pitch, british accent",
+   "mix": { "bf_emma": 1 },
+   "pitch": 0,
+   "speed": 1.0
+  },
+  "RAHIM": {
+   "sounds": "male, middle-aged, low pitch, indian accent",
+   "mix": { "hm_omega": 0.6, "bm_george": 0.4 },
+   "pitch": -1.8,
+   "speed": 0.94
+  },
+  "FARZANA": {
+   "sounds": "female, middle-aged, low pitch, indian accent",
+   "mix": { "hf_alpha": 0.5, "bf_isabella": 0.5 },
+   "pitch": -0.5,
+   "speed": 0.94
+  },
+  "VOSS": {
+   "sounds": "male, middle-aged, moderate pitch, american accent",
+   "mix": { "am_eric": 0.6, "am_puck": 0.4 },
+   "pitch": 0,
+   "speed": 1.04
+  },
+  "ORTEGA": {
+   "sounds": "male, young adult, moderate pitch, american accent",
+   "mix": { "am_liam": 0.7, "am_puck": 0.3 },
+   "pitch": 0.5,
+   "speed": 1.0
+  },
+  "KAMRANI": {
+   "sounds": "male, middle-aged, very low pitch, british accent",
+   "mix": { "bm_george": 0.65, "hm_psi": 0.35 },
+   "pitch": -1.5,
+   "speed": 0.93
+  },
+  "YUSUF": {
+   "sounds": "male, young adult, moderate pitch, indian accent",
+   "mix": { "hm_psi": 0.7, "am_puck": 0.3 },
+   "pitch": 1,
+   "speed": 1.02
+  },
+  "QASEM": {
+   "sounds": "male, elderly, very low pitch, indian accent",
+   "mix": { "hm_omega": 0.75, "bm_lewis": 0.25 },
+   "pitch": -2.5,
+   "speed": 0.88
+  },
+  "COLONEL": {
+   "sounds": "male, elderly, low pitch, american accent",
+   "mix": { "am_onyx": 0.5, "am_adam": 0.5 },
+   "pitch": -1.6,
+   "speed": 0.9
+  },
+  "WHITAKER": {
+   "same": "COLONEL"
+  },
+  "COLE": {
+   "sounds": "male, young adult, low pitch, american accent",
+   "mix": { "am_fenrir": 1 },
+   "pitch": -0.6,
+   "speed": 0.95
+  },
+  "IDRIS": {
+   "sounds": "male, young adult, high pitch, indian accent",
+   "mix": { "hm_psi": 0.5, "am_liam": 0.5 },
+   "pitch": 2,
+   "speed": 1.03
+  },
+  "GATE GUARD": {
+   "sounds": "male, young adult, low pitch, indian accent",
+   "mix": { "hm_omega": 0.5, "am_echo": 0.5 },
+   "pitch": 0,
+   "speed": 1.0
+  },
+  "DIGGER": {
+   "sounds": "male, elderly, low pitch, indian accent",
+   "mix": { "hm_omega": 0.4, "bm_lewis": 0.6 },
+   "pitch": -2,
+   "speed": 0.88
+  },
+  "GUARD": {
+   "sounds": "male, young adult, low pitch, indian accent",
+   "mix": { "hm_psi": 0.8, "am_adam": 0.2 },
+   "pitch": -1.6,
+   "speed": 0.98
+  },
+  "MIRWAIS": {
+   "sounds": "male, elderly, moderate pitch, indian accent",
+   "mix": { "hm_psi": 0.45, "bm_fable": 0.55 },
+   "pitch": 0.6,
+   "speed": 0.98
+  },
+  "ZALMAY": {
+   "sounds": "male, middle-aged, very low pitch, indian accent",
+   "mix": { "hm_omega": 0.45, "am_onyx": 0.55 },
+   "pitch": -2.4,
+   "speed": 0.94
+  },
+  "RADIO": {
+   "sounds": "male, young adult, moderate pitch, american accent",
+   "mix": { "am_adam": 1 },
+   "pitch": 0,
+   "speed": 1.05,
+   "if": {
+    "Nadia": "NADIA"
+   }
+  },
+  "RUTH": {
+   "sounds": "female, middle-aged, low pitch, american accent",
+   "mix": { "af_sarah": 0.6, "af_bella": 0.4 },
+   "pitch": -1,
+   "speed": 0.92
+  },
+  "AMBUSHER": {
+   "sounds": "male, young adult, moderate pitch, indian accent",
+   "mix": { "hm_psi": 0.75, "am_echo": 0.25 },
+   "pitch": 0.4,
+   "speed": 0.98
+  },
+  "GUNMAN": {
+   "sounds": "male, middle-aged, low pitch, indian accent",
+   "mix": { "hm_omega": 0.8, "am_fenrir": 0.2 },
+   "pitch": -0.6,
+   "speed": 1.08
   }
+ }
 }
