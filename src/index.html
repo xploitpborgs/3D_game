@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bramblewood</title>
+<style>/*STYLE*/</style>
+</head>
+<body class="title">
+<canvas id="view" aria-label="Forest world. Drag to look around."></canvas>
+
+<div id="hud">
+  <canvas id="map" width="300" height="300" aria-label="Map of the woods"></canvas>
+  <div id="tools">
+    <button id="bSound" aria-pressed="true" title="Sound (M)">Sound on</button>
+    <button id="bQual" title="Graphics quality">Graphics: high</button>
+    <button id="bHelp" title="Controls (H)">Controls</button>
+  </div>
+  <div id="place" role="status"></div>
+  <div id="note" role="status"></div>
+  <div id="moves" role="toolbar" aria-label="Animations"></div>
+  <div id="stick" aria-hidden="true"><i></i></div>
+  <button id="jump">Jump</button>
+  <dl id="help" hidden>
+    <div><dt>W A S D / arrows</dt><dd>Move</dd></div>
+    <div><dt>Shift</dt><dd>Sprint</dd></div>
+    <div><dt>Space</dt><dd>Jump</dd></div>
+    <div><dt>1 – 5</dt><dd>Animations, press again to stop</dd></div>
+    <div><dt>Drag / Q E</dt><dd>Look around</dd></div>
+    <div><dt>Scroll</dt><dd>Zoom</dd></div>
+    <div><dt>M</dt><dd>Sound</dd></div>
+  </dl>
+</div>
+
+<main id="intro">
+  <h1>Bramblewood</h1>
+  <p>A quiet stretch of forest, and nobody hurrying you through it.</p>
+  <button id="go" disabled>Growing the forest…</button>
+  <p class="keys">WASD to move, Shift to sprint, Space to jump, 1–5 for animations, drag to look</p>
+</main>
+<script>/*SCRIPT*/</script>
+</body>
+</html>

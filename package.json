@@ -1,0 +1,19 @@
+{
+  "name": "bramblewood",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A small open-world forest you can explore in the browser",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "start": "node tools/build.mjs --serve"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@dgreenheck/ez-tree": "^1.1.0",
+    "esbuild": "^0.28.2"
+  }
+}
