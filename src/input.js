@@ -1,14 +1,17 @@
 const MAP = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', ShiftLeft: 'run', ShiftRight: 'run', KeyQ: 'cl', KeyE: 'cr' };
 
 export function makeInput(canvas, on) {
-  const down = new Set(), st = { x: 0, y: 0, run: false, stick: null, yaw: 0, pitch: 0, zoom: 1, lastLook: -9 };
+  const tap = { x: 0, y: 0, t: 0 }, down = new Set(), st = { x: 0, y: 0, run: false, stick: null, yaw: 0, pitch: 0, zoom: 1, lastLook: -9 };
   addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && e.target.closest?.('#panel,#intro')) return; // let focused buttons work
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (MAP[e.code]) { down.add(MAP[e.code]); if (e.code.startsWith('Arrow')) e.preventDefault(); return; }
     if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; }
     const d = /^(?:Digit|Numpad)([0-5])$/.exec(e.code);
     if (d) on.move(+d[1] - 1);
     else if (e.code === 'Space') { e.preventDefault(); on.jump(); }
+    else if (e.code === 'KeyJ' || e.code === 'KeyF') on.attack();
+    else if (e.code === 'Escape' || e.code === 'KeyP') on.pause();
     else if (e.code === 'KeyM') on.sound();
     else if (e.code === 'KeyH') on.help();
   });
@@ -17,7 +20,7 @@ export function makeInput(canvas, on) {
 
   // Drag to look; two fingers or wheel to zoom.
   const ptr = new Map(); let pinch = 0;
-  canvas.addEventListener('pointerdown', (e) => { ptr.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic */ } canvas.classList.add('drag'); });
+  canvas.addEventListener('pointerdown', (e) => { Object.assign(tap, { x: e.clientX, y: e.clientY, t: performance.now() }); ptr.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic */ } canvas.classList.add('drag'); });
   canvas.addEventListener('pointermove', (e) => {
     const p = ptr.get(e.pointerId); if (!p) return;
     if (ptr.size === 1) { const k = e.pointerType === 'touch' ? 0.0065 : 0.0048; st.yaw -= (e.clientX - p[0]) * k; st.pitch += (e.clientY - p[1]) * k; st.lastLook = performance.now() / 1000; }
@@ -25,7 +28,8 @@ export function makeInput(canvas, on) {
     if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) st.zoom *= pinch / d; pinch = d; }
   });
   const up = (e) => { ptr.delete(e.pointerId); pinch = 0; if (!ptr.size) canvas.classList.remove('drag'); };
-  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch' && performance.now() - tap.t < 230 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 6) on.attack(); up(e); }); // a click attacks, a drag looks
+  canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); st.zoom *= Math.exp(Math.sign(e.deltaY) * Math.min(0.25, Math.abs(e.deltaY) * 0.0012)); }, { passive: false });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 

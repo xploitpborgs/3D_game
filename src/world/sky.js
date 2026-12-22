@@ -40,7 +40,7 @@ export function makeSky(scene, renderer) {
 
   const step = new THREE.Vector3();
   return {
-    sun,
+    sun, fog: FOG,
     /** Keep the shadow map centred on the hero, snapped to texels so shadows don't shimmer. */
     follow(p) {
       const t = 52 / sun.shadow.mapSize.x * 8;

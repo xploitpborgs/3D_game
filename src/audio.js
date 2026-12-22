@@ -24,6 +24,20 @@ export function makeAudio() {
     foot(kind, v) { if (!ctx) return; const t = ctx.currentTime; if (kind === 'water') { burst(t, 900, 0.8, 0.16, 0.3 * v); burst(t + 0.03, 2200, 1, 0.12, 0.12 * v); } else { burst(t, kind === 'path' ? 420 : 1500, 0.7, 0.07, (kind === 'path' ? 0.34 : 0.13) * v); tone(t, 95, 50, 0.07, 0.16 * v); } },
     jump() { if (ctx) { burst(ctx.currentTime, 700, 0.6, 0.16, 0.16); tone(ctx.currentTime, 190, 340, 0.13, 0.05, 'triangle'); } },
     land() { if (ctx) { burst(ctx.currentTime, 320, 0.6, 0.12, 0.4); tone(ctx.currentTime, 110, 45, 0.12, 0.3); } },
+    swing(big) { if (ctx) burst(ctx.currentTime, big ? 900 : 1300, 0.9, big ? 0.2 : 0.11, 0.22); },
+    dash() { if (ctx) { const t = ctx.currentTime; tone(t, 260, 900, 0.24, 0.1, 'sawtooth'); burst(t, 2200, 0.6, 0.25, 0.16); } },
+    hit(n) { if (ctx) { const t = ctx.currentTime; burst(t, 700, 0.5, 0.1, 0.55); tone(t, 170 + n * 30, 55, 0.14, 0.5, 'triangle'); } },
+    defeat() { if (ctx) { const t = ctx.currentTime; tone(t, 420, 70, 0.4, 0.2, 'sawtooth'); burst(t + 0.05, 500, 0.4, 0.35, 0.3); } },
+    hurt() { if (ctx) { const t = ctx.currentTime; tone(t, 520, 180, 0.24, 0.26, 'square'); burst(t, 420, 0.5, 0.16, 0.45); } },
+    gem(n) { if (ctx) { const t = ctx.currentTime, b = 76 + [0, 2, 4, 7, 9, 12][n % 6]; tone(t, midi(b), midi(b), 0.13, 0.16); tone(t + 0.07, midi(b + 7), midi(b + 7), 0.32, 0.15); } },
+    gate() { if (ctx) [57, 64, 69, 73, 76].forEach((n, i) => tone(ctx.currentTime + i * 0.11, midi(n), midi(n), 1.1, 0.13, 'triangle')); },
+    fanfare() { if (ctx) [[0, 69], [0.14, 73], [0.28, 76], [0.46, 81], [0.46, 76], [0.46, 73]].forEach(([d, n]) => tone(ctx.currentTime + d, midi(n), midi(n), d > 0.4 ? 0.9 : 0.16, 0.18, 'triangle')); },
+    monster(kind, v) {
+      if (!ctx || v <= 0.02) return; const t = ctx.currentTime;
+      if (kind === 'mossling') tone(t, 300, 620, 0.16, 0.16 * v, 'sawtooth'); else if (kind === 'notice') tone(t, 180, 330, 0.12, 0.12 * v, 'square'); else if (kind === 'gloomcap') { tone(t, 520, 140, 0.16, 0.2 * v); burst(t, 1100, 1, 0.12, 0.2 * v); }
+      else if (kind === 'thornback') { tone(t, 110, 65, 0.5, 0.3 * v, 'sawtooth'); burst(t, 260, 0.7, 0.45, 0.3 * v); } else if (kind === 'thud') { tone(t, 90, 35, 0.25, 0.5 * v); burst(t, 300, 0.5, 0.2, 0.4 * v); }
+      else { tone(t, 75, 32, 0.6, 0.8 * v); tone(t, 95, 48, 0.7, 0.25 * v, 'sawtooth'); burst(t, 180, 0.4, 0.5, 0.7 * v); }
+    },
     /** A small groove at 120 BPM, locked to the dance clock. */
     groove(on, moveT) {
       if (!ctx) return;

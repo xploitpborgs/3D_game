@@ -5,13 +5,14 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { shared, clamp, lerp, damp, smooth } from './util.js';
-import { heightAt, maskAt, edge, colliders, masks, N, SIZE, WATER, POND, STONES, ELDER, CAMP } from './world/layout.js';
+import { heightAt, maskAt, edge, collide, colliders, masks, N, SIZE, WATER, POND, STONES, ELDER, CAMP } from './world/layout.js';
 import { makeSky } from './world/sky.js';
 import { makeGround, makePond } from './world/ground.js';
 import { makeForest, makeGrass, makeUndergrowth } from './world/plants.js';
 import { makeProps, makeAir } from './world/props.js';
 import { Hero } from './hero/hero.js';
 import { MOVES } from './hero/moves.js';
+import { makeGame } from './game/game.js';
 import { makeInput } from './input.js';
 import { makeAudio } from './audio.js';
 
@@ -85,15 +86,17 @@ async function boot() {
     const b = document.createElement('button'), k = document.createElement('b'); k.textContent = i + 1; b.append(k, m.name); b.setAttribute('aria-pressed', 'false');
     b.onclick = () => { choose(i); b.blur(); }; $('moves').append(b); return b;
   });
-  const choose = (i) => { if (!playing) return; if (i < 0) hero.move = -1; else hero.play(i); buttons.forEach((b, k) => b.setAttribute('aria-pressed', k === hero.move)); };
+  const showMove = () => buttons.forEach((b, k) => b.setAttribute('aria-pressed', k === hero.move));
+  const choose = (i) => { if (!playing || body.lock) return; if (i < 0) hero.move = -1; else hero.play(i); showMove(); };
   const sound = () => { const on = audio.toggle(); $('bSound').textContent = on ? 'Sound on' : 'Sound off'; $('bSound').setAttribute('aria-pressed', on); };
   const help = () => { $('help').hidden = !$('help').hidden; };
   let wantJump = 0;
-  const input = makeInput(canvas, { move: choose, jump: () => { if (playing) wantJump = 0.14; }, sound, help });
+  const input = makeInput(canvas, { move: choose, jump: () => { if (playing) wantJump = 0.14; }, attack: () => { if (playing && !game.paused) game.attack(); }, pause: () => playing && game.pause(), sound, help });
   $('bSound').onclick = (e) => { sound(); e.currentTarget.blur(); };
   $('bHelp').onclick = (e) => { help(); e.currentTarget.blur(); };
   $('bQual').onclick = (e) => { autoQ = false; setLevel((level + 2) % 3); e.currentTarget.blur(); };
   $('jump').addEventListener('pointerdown', () => { wantJump = 0.14; });
+  $('hit').addEventListener('pointerdown', () => { if (playing && !game.paused) game.attack(); });
 
   // Map: painted once from the same data that shapes the world.
   const mapCtx = $('map').getContext('2d'), base = document.createElement('canvas'); base.width = base.height = 300;
@@ -109,15 +112,21 @@ async function boot() {
     x.fillStyle = '#f6efdc'; for (const p of [STONES, ELDER, CAMP]) { x.beginPath(); x.arc((p.x / MR + 1) * 150, (p.z / MR + 1) * 150, 6, 0, 7); x.fill(); }
   }
   const drawMap = () => {
-    mapCtx.clearRect(0, 0, 300, 300); mapCtx.drawImage(base, 0, 0); mapCtx.save(); mapCtx.translate((pos.x / MR + 1) * 150, (pos.z / MR + 1) * 150); mapCtx.rotate(-hero.root.rotation.y + Math.PI);
+    mapCtx.clearRect(0, 0, 300, 300); mapCtx.drawImage(base, 0, 0);
+    game.markers((x, z, c, r) => { mapCtx.fillStyle = c; mapCtx.strokeStyle = 'rgba(10,18,10,.8)'; mapCtx.lineWidth = 2; mapCtx.beginPath(); mapCtx.arc((x / MR + 1) * 150, (z / MR + 1) * 150, r, 0, 7); mapCtx.fill(); mapCtx.stroke(); });
+    mapCtx.save(); mapCtx.translate((pos.x / MR + 1) * 150, (pos.z / MR + 1) * 150); mapCtx.rotate(-hero.root.rotation.y + Math.PI);
     mapCtx.fillStyle = '#ffb13d'; mapCtx.strokeStyle = '#2a1a04'; mapCtx.lineWidth = 3; mapCtx.beginPath(); mapCtx.moveTo(0, -16); mapCtx.lineTo(11, 12); mapCtx.lineTo(0, 6); mapCtx.lineTo(-11, 12); mapCtx.closePath(); mapCtx.stroke(); mapCtx.fill(); mapCtx.restore();
   };
   const PLACES = [[POND, 'Mirror Pond'], [STONES, 'The Standing Stones'], [ELDER, 'The Elder Oak'], [CAMP, 'Wanderer’s Camp']]; let here = null, placeUntil = 0;
+  const title = (s, ms = 2800) => { $('place').textContent = s; $('place').classList.add('on'); placeUntil = performance.now() + ms; };
 
   // ---------------------------------------------------------------- movement
   const pos = hero.root.position.set(0, heightAt(0, 0), 0), vel = new THREE.Vector3();
   const cam = { yaw: 0.45, pitch: 0.13, dist: 3.1, d: 3.1, look: new THREE.Vector3().copy(pos) };
-  let vy = 0, grounded = true, face = 0.25, stepN = 0, slopeS = 0; hero.root.rotation.y = face; hero.move = 2;
+  /** Shared with the fighting code. stun, inv and slow are seconds left; lock ignores input. */
+  const body = { pos, vel, vy: 0, grounded: true, face: 0.25, squash: 0, stun: 0, inv: 0, slow: 0, stop: 0, lock: false, dashed: false };
+  let stepN = 0, slopeS = 0; hero.root.rotation.y = body.face; hero.move = 2;
+  const game = makeGame({ scene, sky, renderer, hero, body, audio, note, title, onDance: showMove });
 
   const floorAt = (x, z, y) => {
     let f = heightAt(x, z);
@@ -125,38 +134,32 @@ async function boot() {
     return f;
   };
   function walk(dt) {
-    const s = input.read(dt), drive = playing ? s.mag : 0;
+    const s = input.read(dt), drive = playing && !body.lock && body.stun <= 0 && !hero.action ? s.mag : 0;
+    body.stun = Math.max(0, body.stun - dt); body.slow = Math.max(0, body.slow - dt);
     const wade = clamp((WATER - pos.y) / 0.4), top = (s.run ? 8.2 : 4.0) * (s.stick ? smooth(0.05, 0.9, s.mag) : 1) * (1 - wade * 0.45);
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw); // camera sits at +(sy,cy) from the hero
-    const dx = -sy * s.y + cy * s.x, dz = -cy * s.y - sy * s.x, k = damp(grounded ? (drive ? 9 : 12) : 3, dt);
+    const dx = -sy * s.y + cy * s.x, dz = -cy * s.y - sy * s.x, k = damp(hero.action === 'ball' ? 0.4 : body.stun > 0 || body.slow > 0 ? 5 : body.grounded ? (drive ? 9 : 12) : 3, dt);
     vel.x += ((drive ? dx * top : 0) - vel.x) * k; vel.z += ((drive ? dz * top : 0) - vel.z) * k;
     const px = pos.x, pz = pos.z;
     pos.x += vel.x * dt; pos.z += vel.z * dt;
 
-    for (const c of colliders) { // slide around solid things
-      const ex = pos.x - c.x, ez = pos.z - c.z, r = c.r + 0.2, d2 = ex * ex + ez * ez;
-      if (d2 < r * r && pos.y < heightAt(c.x, c.z) + c.h - 0.14) { const d = Math.sqrt(d2) || 1e-3; pos.x = c.x + (ex / d) * r; pos.z = c.z + (ez / d) * r; }
-    }
-    for (let i = 0; i < 30 && heightAt(pos.x, pos.z) < WATER - 0.42; i++) { const ex = pos.x - POND.x, ez = pos.z - POND.z, d = Math.hypot(ex, ez) || 1; pos.x += (ex / d) * 0.05; pos.z += (ez / d) * 0.05; }
-    const r = Math.hypot(pos.x, pos.z), lim = edge(pos.x, pos.z) - 0.35; // the fence: nobody gets past this, however they got here
-    if (r > lim) { pos.x *= lim / r; pos.z *= lim / r; if (drive) note('The fence marks the edge of Bramblewood'); }
+    if (collide(pos, 0.2) && drive) note('The fence marks the edge of Bramblewood'); // nobody gets past, however they got here
     if (dt > 0) { const f = Math.min(1, Math.hypot(pos.x - px, pos.z - pz) / dt / Math.max(0.01, Math.hypot(vel.x, vel.z))); if (f < 0.9) { vel.x = lerp(vel.x, (pos.x - px) / dt, 0.4); vel.z = lerp(vel.z, (pos.z - pz) / dt, 0.4); } }
 
     const floor = floorAt(pos.x, pos.z, pos.y);
     wantJump -= dt;
-    if (grounded && wantJump > 0) { vy = 5.3; grounded = false; wantJump = 0; audio.jump(); }
-    if (grounded) { if (pos.y - floor > 0.35) { grounded = false; vy = 0; } else pos.y += (floor - pos.y) * damp(22, dt); } else {
-      vy -= 14.5 * dt; pos.y += vy * dt; if (pos.y <= floor && vy < 0) { pos.y = floor; grounded = true; if (vy < -3) { audio.land(); squash = 1; } vy = 0; }
+    if (body.grounded && wantJump > 0 && !body.lock && body.stun <= 0) { body.vy = 5.3; body.grounded = false; wantJump = 0; audio.jump(); }
+    if (body.grounded) { if (pos.y - floor > 0.35) { body.grounded = false; body.vy = 0; } else pos.y += (floor - pos.y) * damp(22, dt); } else {
+      body.vy -= 14.5 * dt; pos.y += body.vy * dt; if (pos.y <= floor && body.vy < 0) { pos.y = floor; body.grounded = true; if (body.vy < -3) { audio.land(); body.squash = 1; } body.vy = 0; }
     }
     const speed = Math.hypot(vel.x, vel.z);
-    if (drive && speed > 0.2) { let d = Math.atan2(vel.x, vel.z) - face; d = Math.atan2(Math.sin(d), Math.cos(d)); face += d * damp(12, dt); if (performance.now() / 1000 - s.lastLook > 1.4) cam.yaw += -s.x * dt * 0.7; }
-    hero.root.rotation.y = face;
+    if (drive && speed > 0.2) { let d = Math.atan2(vel.x, vel.z) - body.face; d = Math.atan2(Math.sin(d), Math.cos(d)); body.face += d * damp(12, dt); if (performance.now() / 1000 - s.lastLook > 1.4) cam.yaw += -s.x * dt * 0.7; }
+    hero.root.rotation.y = body.face;
     const sl = speed > 0.4 ? (heightAt(pos.x + vel.x / speed * 0.5, pos.z + vel.z / speed * 0.5) - heightAt(pos.x, pos.z)) / 0.5 : 0; slopeS += (sl - slopeS) * damp(6, dt);
     const n = Math.floor(hero.phase * 2 + 0.2);
-    if (n !== stepN) { stepN = n; if (grounded && speed > 0.6) audio.foot(pos.y < WATER - 0.02 ? 'water' : maskAt(pos.x, pos.z, 0) > 0.5 ? 'path' : 'grass', 0.55 + speed * 0.07); }
+    if (n !== stepN) { stepN = n; if (body.grounded && speed > 0.6) audio.foot(pos.y < WATER - 0.02 ? 'water' : maskAt(pos.x, pos.z, 0) > 0.5 ? 'path' : 'grass', 0.55 + speed * 0.07); }
     return speed;
   }
-  let squash = 0;
   function moveCamera(dt, speed) {
     cam.yaw += input.yaw; cam.pitch = clamp(cam.pitch + input.pitch, -0.18, 1.15); input.yaw = input.pitch = 0;
     cam.dist = clamp(cam.dist * input.zoom, 1.7, 8.5); input.zoom = 1;
@@ -166,23 +169,27 @@ async function boot() {
     const c = Math.cos(cam.pitch); camera.position.set(cam.look.x + Math.sin(cam.yaw) * c * cam.d, cam.look.y + Math.sin(cam.pitch) * cam.d, cam.look.z + Math.cos(cam.yaw) * c * cam.d);
     camera.position.y = Math.max(camera.position.y, Math.max(heightAt(camera.position.x, camera.position.z), WATER) + 0.3);
     camera.lookAt(cam.look);
+    if (game.shake > 0.004) { const q = game.shake, t = shared.uTime.value * 60; camera.position.x += Math.sin(t * 1.1) * q * 0.4; camera.position.y += Math.sin(t * 1.7) * q * 0.4; }
     if (!playing) { const wide = innerWidth > innerHeight; camera.setViewOffset(innerWidth, innerHeight, wide ? -innerWidth * 0.17 : 0, wide ? 0 : innerHeight * 0.17, innerWidth, innerHeight); } else if (camera.view?.enabled) camera.clearViewOffset();
   }
 
   // ---------------------------------------------------------------- loop
   let last = performance.now(), fpsT = 0, fpsN = 0, mapT = 0;
   function tick(dt) {
+    if (game.paused) dt = 0;
+    if (body.stop > 0) { body.stop -= dt; dt *= 0.12; } // a beat of hit-stop sells the punch
     shared.uTime.value += dt;
     const speed = walk(dt);
-    squash *= Math.exp(-9 * dt); hero.root.scale.set(1 + squash * 0.05, 1 - squash * 0.09, 1 + squash * 0.05);
-    hero.update(dt, { speed, grounded, vy, slope: slopeS });
+    body.squash *= Math.exp(-9 * dt); hero.root.scale.set(1 + body.squash * 0.05, 1 - body.squash * 0.09, 1 + body.squash * 0.05);
+    game.update(dt);
+    hero.update(dt, { speed, grounded: body.grounded, vy: body.vy, slope: slopeS });
     shared.uPlayer.value.set(pos.x, pos.y + 0.75, pos.z);
     moveCamera(dt, speed); sky.follow(pos); props.update(shared.uTime.value);
-    audio.groove(playing && hero.move === 1 && speed < 0.25 && grounded, hero.moveT);
+    audio.groove(playing && hero.move === 1 && speed < 0.25 && body.grounded, hero.moveT);
     const now = performance.now();
     if (playing) {
       const p = PLACES.find(([q]) => Math.hypot(pos.x - q.x, pos.z - q.z) < q.r + 3)?.[1] ?? null;
-      if (p !== here) { here = p; if (p) { $('place').textContent = p; $('place').classList.add('on'); placeUntil = now + 2800; } }
+      if (p !== here) { here = p; if (p && now > placeUntil) title(p); }
       if (now > placeUntil) $('place').classList.remove('on'); if (now > noteUntil) $('note').classList.remove('on');
       if ((mapT += dt) > 0.05) { mapT = 0; drawMap(); }
     }
@@ -196,11 +203,13 @@ async function boot() {
     }
   }
   await loaded; await renderer.compileAsync(scene, camera);
-  if (location.hash === '#debug') window.game = { THREE, renderer, scene, camera, hero, cam, pos, vel, input, tick, render, setLevel, edge, heightAt, choose, setFace: (f) => { face = f; }, state: () => ({ grounded, vy }), play: () => go.onclick() };
+  if (location.hash === '#debug') window.game = { THREE, renderer, scene, camera, hero, cam, pos, vel, input, tick, render, setLevel, edge, heightAt, choose, body, game, audio, setFace: (f) => { body.face = f; }, play: () => start(false) };
   if (location.hash !== '#debug') renderer.setAnimationLoop(frame);
-  go.disabled = false; go.textContent = 'Enter the forest';
-  go.onclick = () => {
-    if (playing) return; playing = true; document.body.classList.remove('title'); go.blur(); audio.start().catch(() => {});
-    hero.move = -1; cam.dist = 3.9; cam.pitch = 0.24; fpsT = fpsN = 0; canvas.focus?.();
+  const start = (fight) => {
+    if (playing) return; playing = true; document.body.classList.remove('title'); document.activeElement?.blur(); audio.start().catch(() => {});
+    hero.move = -1; showMove(); cam.dist = fight ? 4.7 : 3.9; cam.pitch = 0.26; fpsT = fpsN = 0;
+    if (fight) game.begin(game.best());
   };
+  go.disabled = false; go.textContent = game.best() ? `Continue at level ${game.best() + 1}` : 'Start the adventure'; go.onclick = () => start(true);
+  $('calm').hidden = false; $('calm').onclick = () => start(false);
 }
