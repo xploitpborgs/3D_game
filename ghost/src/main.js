@@ -180,7 +180,11 @@ async function boot() {
     I.endFrame();
   };
   addEventListener('resize', () => st.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden) togglePause(true); }); canvas.addEventListener('click', () => { if (I.canLock()) G.relock(); });
-  let slow = 0, n = 0; const auto = !store.get(OPT); const loop = (now) => { requestAnimationFrame(loop); if (G.manual) return; const raw = (now - last) / 1000; last = now; const dt = Math.min(0.05, raw); G.tick(dt); st.render(dt); if (auto && !document.hidden && n < 400 && raw < 0.5) { n++; slow += raw; if (n === 90 && slow / n > 0.03 && st.quality !== 'low') { st.setQuality(slow / n > 0.055 ? 'low' : 'medium'); opt.quality = st.quality; } } };
+  let slow = 0, n = 0, rest = 1; const auto = !store.get(OPT); const loop = (now) => { requestAnimationFrame(loop); if (G.manual) return; const raw = (now - last) / 1000; last = now; const dt = Math.min(0.15, raw), k = Math.ceil(dt / 0.042) || 1; for (let i = 0; i < k; i++) G.tick(dt / k); st.render(dt); if (document.hidden || raw > 0.5) return;
+    // Keep it fluid: a computer that can't keep up gets a slightly softer picture (then a lower quality) before it gets slow movement.
+    n++; slow += raw; if (n < 50) return; const avg = slow / n; n = slow = 0; if (rest > 0) { rest--; return; }
+    if (avg > 0.024) { if ((st.sharp ?? 1) > 0.62) { st.sharp = Math.max(0.6, (st.sharp ?? 1) * (avg > 0.04 ? 0.72 : 0.86)); st.resize(); rest = 1; } else if (auto && st.quality !== 'low') { st.setQuality(st.quality === 'high' ? 'medium' : 'low'); opt.quality = st.quality; st.sharp = 0.85; st.resize(); rest = 2; } }
+  };
   title(); requestAnimationFrame((t) => { last = t; loop(t); }); Object.assign(G, { fresh, load, save, ep2: E2, PASTS, marks, goals, finish, startFire, title }); globalThis.__ghost = G;
 }
 boot().catch((e) => { console.error(e); ui.menu([['Could not start', () => {}, true]], { fine: 'This game needs a browser with WebGL 2 and hardware graphics turned on.' }); });

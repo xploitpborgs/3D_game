@@ -4,6 +4,8 @@ import { Face } from './face.js';
 import { DATA, material } from './cast.js';
 import { damp, clamp, lerp, smooth } from '../../../src/util.js';
 import { coarse } from '../lod.js';
+import { Clearance } from './clearance.js';
+import { Feet } from './feet.js';
 import { Motion, M } from './motion.js';
 import { makeRifle, makePistol } from './guns.js';
 
@@ -57,6 +59,7 @@ export const POSES = {
 /** Middle of the left eyeball at rest. */
 function eyeball(g) { if (!g.userData.eye) { const a = g.attributes.position.array, lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < a.length; i += 3) if (a[i] > 0) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], a[i + k]); hi[k] = Math.max(hi[k], a[i + k]); } const r = (hi[1] - lo[1]) / 2; g.userData.eye = { x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: hi[2] - r, w: r }; } return g.userData.eye; }
 
+const moving = (q) => (q.speed > 0.15 ? 1 : 0);
 export class Person {
   /** look: {body, skin, tone, hair, camo, shirt, pants, cloth, hide:[tags]}, gun: 'rifle'|'ak'|null */
   constructor(look, { gun = null } = {}) {
@@ -76,8 +79,8 @@ export class Person {
       this.hand[s] = { q0: frameQ(f, p, Qn()).invert(), axis: V().crossVectors(p, f).normalize().negate(), f, p };
     }
     this.p = new Float32Array(CH.length); this.t = new Float32Array(CH.length); this.set(this.p, POSES.stand(0, 0)); this.phase = Math.random(); this.mode = 'stand'; this.modeT = Math.random() * 9; this.time = this.k; this.speaking = 0; this.face = new Face(look.mood); this.lookX = this.lookY = 0;
-    this.speed = 0; this.dir = { x: 0, z: 1 }; this.crouch = 0; this.crouchT = 0; this.aim = 0; this.aiming = false; this.pitch = 0; this.dead = -1; this.flinch = 0; this.flinchDir = 1; this.punchT = -1; this.punchArm = 'L'; this.reload = 0; this.lookAt = null; this.lx = this.ly = 0; this.recoil = 0; this.footGround = null;
-    if (gun) { this.gun = gun === 'pistol' ? makePistol() : makeRifle(gun); this.body.add(this.gun); this.armed = true; this.gunW = 1; } this.gunW ??= 0;
+    this.speed = 0; this.dir = { x: 0, z: 1 }; this.crouch = 0; this.crouchT = 0; this.aim = 0; this.aiming = false; this.pitch = 0; this.dead = -1; this.flinch = 0; this.flinchDir = 1; this.punchT = -1; this.punchArm = 'L'; this.reload = 0; this.lookAt = null; this.lx = this.ly = 0; this.recoil = 0; this.footGround = null; this.feet = new Feet(); this.tense = 0; this.tenseT = 1; this.hipTurn = 0; this.swayX = this.swayY = 0; this.lastYaw = 0;
+    if (gun) { this.gun = gun === 'pistol' ? makePistol() : makeRifle(gun); this.body.add(this.gun); this.armed = true; this.gunW = 1; this.clear = new Clearance(this, DATA.bones, this.gun); } this.gunW ??= 0;
   }
   set(arr, o) { arr.fill(0); for (const k in BASE) arr[K[k]] = BASE[k]; for (const k in o) arr[K[k]] = o[k]; }
   setMode(m) { if (m !== this.mode) { this.mode = m; this.modeT = 0; } }
@@ -97,11 +100,11 @@ export class Person {
     if (moving) this.gait(T, dt, cr); else if (cr > 0.01) { T[K.py] = lerp(T[K.py], -0.4, cr); T[K.fLz] += 0.24 * cr; T[K.fRz] -= 0.24 * cr; T[K.fRp] += 0.75 * cr; T[K.fRy] += 0.07 * cr; T[K.srx] += 0.2 * cr; T[K.hrx] -= 0.12 * cr; }
     if (this.dead >= 0) this.dead += dt;
     const rate = this.dead >= 0 ? 16 : moving ? 24 : ['brawl', 'block', 'duck', 'leanL', 'leanR'].includes(this.mode) ? 16 : 9; const d = damp(rate, dt); for (let i = 0; i < p.length; i++) p[i] += (T[i] - p[i]) * d;
-    this.aim += ((this.aiming ? 1 : 0) - this.aim) * damp(13, dt); this.flinch *= Math.exp(-7 * dt); this.recoil *= Math.exp(-15 * dt); const armedNow = this.armed && this.dead < 0 && !['brawl', 'block', 'duck', 'leanL', 'leanR', 'dazed', 'windup', 'choke', 'choked', 'sitWounded', 'handsUp', 'kneel'].includes(this.mode); this.gunW += ((armedNow ? 1 : 0) - this.gunW) * damp(10, dt);
+    this.aim += ((this.aiming ? 1 : 0) - this.aim) * damp(19, dt); this.tense += (this.tenseT - this.tense) * damp(8, dt); this.flinch *= Math.exp(-7 * dt); this.recoil *= Math.exp(-15 * dt); const armedNow = this.armed && this.dead < 0 && !['brawl', 'block', 'duck', 'leanL', 'leanR', 'dazed', 'windup', 'choke', 'choked', 'sitWounded', 'handsUp', 'kneel'].includes(this.mode); this.gunW += ((armedNow ? 1 : 0) - this.gunW) * damp(10, dt);
     this.apply(dt, t);
   }
   gait(T, dt, cr) {
-    const v = this.speed, cad = clamp(0.72 + v * 0.19, 0.8, 1.75), run = smooth(2.2, 4.2, v), duty = lerp(0.62, 0.36, run), S = Math.min(0.62, v * duty / cad / 2); this.phase = (this.phase + cad * dt) % 1; this.cad = cad;
+    const v = this.speed, cad = clamp(0.72 + v * 0.19, 0.8, 1.75), run = smooth(2.2, 4.2, v), duty = lerp(0.62, 0.36, run), S = Math.min(0.62, v * duty / cad / 2); this.cad = cad; // motion() moves the phase on
     for (const [s, off] of [['L', 0], ['R', 0.5]]) {
       const f = (this.phase + off) % 1; let z, y = 0, pt = 0; if (f < duty) { const q = f / duty; z = S * (1 - 2 * q); pt = q < 0.18 ? -0.28 * (1 - q / 0.18) * (1 - run * 0.7) : q > 0.62 ? ((q - 0.62) / 0.38) ** 1.5 * lerp(0.62, 0.95, run) : 0; y = q > 0.62 ? ((q - 0.62) / 0.38) ** 2 * lerp(0.055, 0.1, run) : 0; }
       else { const q = (f - duty) / (1 - duty), e = q * q * (3 - 2 * q); z = S * (-1 + 2 * e); y = Math.sin(q * Math.PI) ** 0.9 * lerp(0.075, 0.27, run) + (1 - q) ** 3 * lerp(0.055, 0.1, run); pt = lerp(lerp(0.62, 1.15, run), -0.28, Math.min(1, q * 1.15)); }
@@ -113,14 +116,18 @@ export class Person {
   }
   /** Which recordings are playing, and how strongly they override the drawn pose. */
   motion(dt) {
-    const L = [], v = this.speed / this.mo.leg, moving = this.speed > 0.15 && this.dead < 0 && !['sitWounded', 'lieWounded', 'tied', 'kneel', 'choke', 'choked', 'brawl', 'block', 'dazed', 'windup', 'duck', 'leanL', 'leanR'].includes(this.mode), armed = this.armed, run = smooth(1.5, 3, v), cr = this.crouch, ax = Math.abs(this.dir.x), az = Math.abs(this.dir.z), sum = ax + az || 1, wx = ax / sum, wz = az / sum;
-    let base = 0; this.turnHip = 0;
-    if (moving) { const F = this.dir.z >= 0, A = [], up = 1 - cr; if (armed) { A.push([F ? 'rwalk' : 'rback', wz * (1 - run)], [F ? 'rrun' : 'rrunback', wz * run], [this.dir.x > 0 ? 'rleft' : 'rright', wx * (1 - run)], [this.dir.x > 0 ? 'rrunB' : 'rrunA', wx * run]); } else A.push([F ? 'walk' : 'back', 1 - smooth(2, 4, v)], [F ? 'run' : 'rrunback', smooth(2, 4, v)]);
-      for (const a of A) a[1] *= up; if (cr > 0.01) { A.push(['crun', cr]); this.turnHip = clamp(Math.atan2(this.dir.x * (F ? 1 : -1), az + 0.01), -1.1, 1.1) * cr; }
-      let sp = 0, du = 0; for (const [n, w] of A) { sp += M.clips[n].sp * w; du += M.clips[n].dur * w; } const rate = clamp(v / Math.max(0.3, sp), 0.5, 1.75) / du * (cr > 0.5 && !F ? -1 : 1); this.phase = (this.phase + rate * dt + 1) % 1; for (const [n, w] of A) L.push([n, (this.phase + M.clips[n].ph) * M.clips[n].dur, w]); base = 1; }
+    const L = [], v = this.speed / this.mo.leg, moving = this.speed > 0.15 && this.dead < 0 && !['sitWounded', 'lieWounded', 'tied', 'kneel', 'choke', 'choked', 'brawl', 'block', 'dazed', 'windup', 'duck', 'leanL', 'leanR'].includes(this.mode), armed = this.armed && (this.tense > 0.5 || this.aim > 0.3), cr = this.crouch, th = Math.atan2(this.dir.x, this.dir.z), at = Math.abs(th), side = th < 0 ? -1 : 1;
+    let base = 0; this.turnHip = this.hipTurn *= moving ? 1 : Math.exp(-14 * dt);
+    if (moving) {
+      // Forwards, sideways and backwards each have a recording; for the angles between, the hips turn into the movement and the chest stays on target.
+      const fw = 1 - smooth(0.75, 1.15, at), bk = smooth(1.95, 2.4, at), sd = Math.max(0, 1 - fw - bk), A = [], up = 1 - cr, pace = (a, b, w) => { if (w < 0.004) return; const r = clamp((v - M.clips[a].sp) / (M.clips[b].sp - M.clips[a].sp)); A.push([a, w * (1 - r)], [b, w * r]); };
+      if (armed) { pace('rwalk', 'rrun', fw * up); if (side > 0) pace('rleft', 'rrunB', sd * up); else pace('rright', 'rrunA', sd * up); pace('rback', 'rrunback', bk * up); } else { pace('walk', 'run', (fw + sd) * up); pace('back', 'rrunback', bk * up); }
+      let hip = armed ? fw * th + sd * (th - side * 1.571) + bk * (th - side * 3.1416) : bk > 0.5 ? th - side * 3.1416 : clamp(th, -1.2, 1.2); if (cr > 0.01) { A.push(['crun', cr]); hip = lerp(hip, clamp(Math.atan2(this.dir.x * (this.dir.z >= -0.2 ? 1 : -1), Math.abs(this.dir.z) + 0.01), -1.1, 1.1), cr); }
+      this.hipTurn += (clamp(hip, -1.2, 1.2) - this.hipTurn) * damp(16, dt); this.turnHip = this.hipTurn;
+      let stride = 0; for (const [n, w] of A) stride += M.clips[n].sp * M.clips[n].dur * w; const rate = clamp(v / Math.max(0.2, stride), 0.45, 2.3) * (cr > 0.5 && this.dir.z < -0.2 ? -1 : 1); this.phase = (this.phase + rate * dt + 1) % 1; for (const [n, w] of A) L.push([n, (this.phase + M.clips[n].ph) * M.clips[n].dur, w]); base = 1; }
     else if (this.aim > 0.02 && this.gunW > 0.3 && this.dead < 0 && cr < 0.95) { base = this.aim * (1 - cr); L.push(['aim', this.time, 1]); }
     if (this.air > 0.01 && this.dead < 0) { L.push(['jump', 0.28, this.air * 3]); base = Math.max(base, this.air); }
-    this.moW += (base - this.moW) * damp(base > this.moW ? 14 : 9, dt); let hold = 0, head = 0; for (let i = this.shots.length - 1; i >= 0; i--) { const q = this.shots[i]; q.t = Math.min(q.to, q.t + dt * q.rate); const end = q.t >= q.to && !q.hold; q.v = clamp(q.v + dt / (end ? -q.fo : q.fi)); if (end && q.v <= 0) { this.shots.splice(i, 1); continue; } hold = Math.max(hold, q.v * q.w); head = Math.max(head, q.v * q.w * q.head); }
+    this.moW += (base - this.moW) * damp(base > this.moW ? 20 : 13, dt); let hold = 0, head = 0; for (let i = this.shots.length - 1; i >= 0; i--) { const q = this.shots[i]; q.t = Math.min(q.to, q.t + dt * q.rate); const end = q.t >= q.to && !q.hold; q.v = clamp(q.v + dt / (end ? -q.fo : q.fi)); if (end && q.v <= 0) { this.shots.splice(i, 1); continue; } hold = Math.max(hold, q.v * q.w); head = Math.max(head, q.v * q.w * q.head); }
     if (!L.length && this.lastL) L.push(...this.lastL); else if (L.length) this.lastL = L.map((q) => [...q]); let sumL = 0; for (const q of L) sumL += q[2]; const k = this.moW * (1 - hold) / (sumL || 1); for (const q of L) q[2] *= k; for (const q of this.shots) L.push([q.name, q.t, q.v * q.w]);
     this.mW = this.moW * (1 - hold) + hold; this.shotW = hold; this.headW = head; if (this.mW > 0.003) { if (!this.mo.sample(L)) this.mW = 0; } else this.mW = 0;
   }
@@ -131,9 +138,9 @@ export class Person {
     // torso
     const pq = euler(P('prx'), P('pry'), P('prz'), b.pelvis.quaternion); b.pelvis.position.copy(J.pelvis).add(V(P('px') * S, P('py') * S, P('pz') * S));
     if (m) { const q = mo.w('pelvis').clone(); if (this.turnHip) q.premultiply(Qn().setFromAxisAngle(V(0, 1, 0), this.turnHip)); pq.slerp(q, m); b.pelvis.position.lerp(mo.pos.pelvis, m); }
-    const aimW = this.aim * this.gunW, sx = P('srx') + aimW * 0.05 - fl * 0.6 - this.recoil * 0.05, sy = P('sry') + fl * this.flinchDir - aimW * (0.5 + P('pry') + P('sry')), sz = P('srz'), pt = -this.pitch * aimW * 0.75;
+    const aimW = this.aim * this.gunW, sx = P('srx') + aimW * 0.05 - fl * 0.6 - this.recoil * 0.05, ready = this.gun ? this.gunW * (1 - this.aim) * Math.max(this.tense, this.crouch) : 0, sy = P('sry') + fl * this.flinchDir - aimW * (0.5 + P('pry') + P('sry')) - ready * 0.32, sz = P('srz'), pt = -this.pitch * aimW * 0.75;
     euler((sx + pt) * 0.3, sy * 0.3, sz * 0.3, b.spine_01.quaternion); euler((sx + pt) * 0.35, sy * 0.35, sz * 0.35, b.spine_02.quaternion); euler((sx + pt) * 0.35, sy * 0.35, sz * 0.35, b.spine_03.quaternion);
-    if (m) { let par = mo.w('pelvis'); const pit = euler((this.recoil * -0.05 - this.pitch * aimW * 0.75) / 3, -this.turnHip * 0.85 / 3, 0, Qn()); for (const n of ['spine_01', 'spine_02', 'spine_03']) { const w = mo.w(n); b[n].quaternion.slerp(par.clone().invert().multiply(w).premultiply(pit), m); par = w; } }
+    if (m) { let par = mo.w('pelvis'); const pit = euler((this.recoil * -0.05 - this.pitch * aimW * 0.75 - (this.speed > 0.15 ? this.crouch * 0.42 : 0)) / 3, (-this.turnHip * 0.85 - ready * 0.25) / 3, 0, Qn()); for (const n of ['spine_01', 'spine_02', 'spine_03']) { const w = mo.w(n); b[n].quaternion.slerp(par.clone().invert().multiply(w).premultiply(pit), m); par = w; } }
     const q1 = pq.clone().multiply(b.spine_01.quaternion), q2 = q1.clone().multiply(b.spine_02.quaternion), chQ = q2.clone().multiply(b.spine_03.quaternion);
     const s1 = b.spine_01.position.clone().applyQuaternion(pq).add(b.pelvis.position), s2 = b.spine_02.position.clone().applyQuaternion(q1).add(s1), ch = b.spine_03.position.clone().applyQuaternion(q2).add(s2);
     // eyes and head follow whoever matters
@@ -145,10 +152,12 @@ export class Person {
     // gun: low ready -> shouldered
     let gp, gq; const sh = {}; for (const s of ['L', 'R']) { const q = s === 'L' ? 'l' : 'r'; const cq = b[`clavicle_${q}`].quaternion.identity(); if (m) cq.slerp(mo.w('spine_03').clone().invert().multiply(mo.w(`clavicle_${q}`)), m); sh[s] = b[`upperarm_${q}`].position.clone().applyQuaternion(cq).add(b[`clavicle_${q}`].position).applyQuaternion(chQ).add(ch); }
     if (this.gun) {
-      const run = smooth(3, 5, this.speed) * (1 - this.aim), a = this.aim, r = this.reload > 0 ? Math.sin(clamp(this.reload) * Math.PI) : 0, cy = sh.R.y, low = V(-0.08 + run * 0.02, sh.R.y - ch.y - 0.27 + run * 0.05, 0.2).applyQuaternion(chQ).add(ch), hi = V(sh.R.x + 0.055, cy + 0.042 + Math.sin(this.pitch) * 0.3, sh.R.z + 0.3 * Math.cos(this.pitch) - this.recoil * 0.045);
-      gp = low.lerp(hi, a); const ql = chQ.clone().multiply(euler(0.4 + run * 0.05, 0.5 + run * 0.35, 0.1 + run * 0.2, Qn())), mg = this.moW * (1 - this.shotW) * (1 - a);
-      if (mg > 0.01 && this.crouch < 0.5) { const R = mo.pos.hand_r, D = mo.pos.hand_l.clone().sub(R).normalize(); const x = V().crossVectors(V(0, 1, 0).applyQuaternion(chQ), D).normalize(), mq = Qn().setFromRotationMatrix(M4.makeBasis(x, V().crossVectors(D, x), D)), mp = R.clone().addScaledVector(D, 0.07).add(V(0, 0.03, 0).applyQuaternion(mq)); ql.slerp(mq, mg); gp.lerp(mp, mg); }
-      const qh = euler(-this.pitch - this.recoil * 0.05, 0.0, 0, Qn()); gq = ql.slerp(qh, a); if (r) { gq.multiply(euler(-0.35 * r, 0.1 * r, 0.65 * r, Qn())); gp.y -= 0.05 * r; }
+      const run = smooth(3.6, 5, this.speed) * (1 - this.aim), a = this.aim, r = this.reload > 0 ? Math.sin(clamp(this.reload) * Math.PI) : 0, cy = sh.R.y, rdy = Math.max(this.tense * (1 - run * 0.6), this.crouch) * (1 - a), step = this.phase * Math.PI * 4, bob = moving(this) * Math.min(1, this.speed / 5);
+      // three ways to carry it: across the chest, muzzle down; up and ready when there is trouble or he crouches; in the shoulder to aim
+      const carry = V(-0.055, sh.R.y - ch.y - 0.2 + run * 0.03, 0.2), up = V(-0.125, sh.R.y - ch.y - 0.085, 0.23), low = carry.lerp(up, rdy); low.y += Math.sin(step) * 0.012 * bob; low.x += Math.cos(step / 2) * 0.012 * bob; const cr = this.crouch * (1 - a), flat = low.clone(); low.applyQuaternion(chQ); if (cr > 0.01) low.lerp(flat.set(-0.12, 0.0, 0.32), cr); low.add(ch);
+      const hi = V(sh.R.x + 0.055, cy + 0.042 + Math.sin(this.pitch) * 0.3, sh.R.z + 0.3 * Math.cos(this.pitch) - this.recoil * 0.045); gp = low.lerp(hi, a);
+      const qa = euler(0.62 - run * 0.22, 0.42 + run * 0.12, 0.12 + run * 0.1, Qn()), qb = euler(0.3, 0.45, 0.06, Qn()), ql = chQ.clone().slerp(Qn(), cr).multiply(qa.slerp(qb, rdy)), qh = euler(-this.pitch - this.recoil * 0.05, 0, 0, Qn()); gq = ql.slerp(qh, a); if (r) { gq.multiply(euler(-0.35 * r, 0.1 * r, 0.5 * r, Qn())); gp.y -= 0.03 * r; }
+      if (this.gunW > 0.4 && this.dead < 0) this.clear.solve(gp, gq, ch, chQ, lerp(0.006, 0.0, a));
       this.gun.position.copy(gp); this.gun.quaternion.copy(gq); this.gun.visible = this.gunW > 0.4; this.gunR = r;
     }
     // arms
@@ -157,11 +166,13 @@ export class Person {
       const tgt = V(x * m0 * S, y * S, z * S).applyQuaternion(chQ).add(sh[s]), pole = V(P(`a${s}ex`) * m0, P(`a${s}ey`), P(`a${s}ez`)).normalize().applyQuaternion(chQ), g = this.gun ? this.gunW : 0; let hq = null;
       if (g > 0.01) { // hands follow the weapon
         const G = this.gun.userData, h = s === 'R' ? G.grip : G.fore, gt = h.p.clone().applyQuaternion(gq).add(gp); if (s === 'L' && this.gunR > 0.02) gt.lerp(G.mag.clone().applyQuaternion(gq).add(gp).add(V(0, -0.14 * Math.sin(clamp(this.reload * 2 % 1) * Math.PI), 0)), clamp(this.gunR * 1.6)); hq = gq.clone().multiply(frameQ(h.f, h.n, Qn())).multiply(this.hand[s].q0);
-        gt.add(this.hand[s].f.clone().applyQuaternion(hq).multiplyScalar(-0.075 * S)); tgt.lerp(gt, g); pole.lerp(V(m0 * (s === 'R' ? 0.75 : 0.35), -1, -0.1).normalize(), g).normalize(); curl = lerp(curl, h.curl, g);
+        gt.add(this.hand[s].f.clone().applyQuaternion(hq).multiplyScalar(-0.075 * S));
+        if (s === 'L') { const back = V(0, 0, -0.01).applyQuaternion(gq), far = (this.arm.L.l1 + this.arm.L.l2) * 0.985; for (let i = 0; i < 14 && gt.distanceTo(sh.L) > far; i++) gt.add(back); /* a supporting hand that can't reach slides back along the rifle */ }
+        tgt.lerp(gt, g); pole.lerp(V(m0 * (s === 'R' ? 0.75 : 0.35), -1, -0.1).normalize(), g).normalize(); curl = lerp(curl, h.curl, g);
       }
       const cq = chQ.clone().multiply(b[`clavicle_${q}`].quaternion), am = m * (1 - g);
       if (am > 0.01) { const S0 = mo.pos[`upperarm_${q}`], E = mo.pos[`lowerarm_${q}`], H = mo.pos[`hand_${q}`]; tgt.lerp(H.clone().sub(S0).add(sh[s]), am); const ax = H.clone().sub(S0).normalize(), pl = E.clone().sub(S0); pl.addScaledVector(ax, -pl.dot(ax)); if (pl.lengthSq() > 1e-5) pole.lerp(pl.normalize(), am).normalize(); if (this.shots.some((k) => k.name[0] === 'p' || k.name === 'bag')) curl = lerp(curl, 1.5, am); }
-      const w = this.arm[s].solve(sh[s], tgt, pole, cq), free = w.clone(); if (am > 0.01) free.slerp(mo.w(`hand_${q}`), am); if (P(`a${s}roll`) && am < 0.5) free.multiply(Qn().setFromAxisAngle(this.hand[s].f, P(`a${s}roll`) * m0)); if (hq && g > 0.01) free.slerp(hq, g); b[`hand_${q}`].quaternion.copy(w).invert().multiply(free);
+      const w = this.arm[s].solve(sh[s], tgt, pole, cq); if (s === 'L') this.offGun = g * this.arm[s].end.distanceTo(tgt); const free = w.clone(); if (am > 0.01) free.slerp(mo.w(`hand_${q}`), am); if (P(`a${s}roll`) && am < 0.5) free.multiply(Qn().setFromAxisAngle(this.hand[s].f, P(`a${s}roll`) * m0)); if (hq && g > 0.01) free.slerp(hq, g); b[`hand_${q}`].quaternion.copy(w).invert().multiply(free);
       const ax = this.hand[s].axis; for (const f of ['index', 'middle', 'ring', 'pinky']) { const trig = f === 'index' && s === 'R' && g > 0.5 ? 0.45 : 1; for (const [i, k] of [['01', 0.95], ['02', 1.1], ['03', 0.7]]) b[`${f}_${i}_${q}`].quaternion.setFromAxisAngle(ax, curl * k * trig * 0.95); } b[`thumb_02_${q}`].quaternion.setFromAxisAngle(ax, curl * 0.3); b[`thumb_03_${q}`].quaternion.setFromAxisAngle(ax, curl * 0.4);
     }
     if (this.punchT >= 0) { this.punchT += dt; if (this.punchT > 0.4) this.punchT = -1; }
@@ -170,8 +181,9 @@ export class Person {
       const q = s === 'L' ? 'l' : 'r', m0 = s === 'L' ? 1 : -1, hp = b[`thigh_${q}`].position.clone().applyQuaternion(pq).add(b.pelvis.position), a = J[`foot_${q}`], fy = P(`f${s}y`), pitch = P(`f${s}p`), yaw = P(`f${s}yaw`) * m0, ft = V(a.x + P(`f${s}x`) * m0 * S - Math.sign(a.x) * 0.02, a.y + fy * S, a.z + P(`f${s}z`) * S);
       if (pitch > 0) { ft.y += Math.sin(Math.min(1.4, pitch)) * 0.13 * S; ft.z += (1 - Math.cos(pitch)) * 0.1 * S; } else if (pitch < -0.5) ft.y += 0.05 * S;
       const pole = V(P(`f${s}k`) * m0 + Math.sin(yaw) * 0.5, 0.08, 1).normalize(); let fq = null; if (m) { const T0 = mo.pos[`thigh_${q}`], K1 = mo.pos[`calf_${q}`], F1 = mo.pos[`foot_${q}`], tf = F1.clone(), k = K1.clone().sub(T0), ax = F1.clone().sub(T0).normalize(); k.addScaledVector(ax, -k.dot(ax)); if (k.lengthSq() < 1e-4) k.set(0, 0, 1).applyQuaternion(mo.w(`thigh_${q}`)); k.normalize(); fq = mo.w(`foot_${q}`).clone(); if (this.turnHip) { const R = Qn().setFromAxisAngle(V(0, 1, 0), this.turnHip); tf.sub(mo.pos.pelvis).applyQuaternion(R).add(mo.pos.pelvis); k.applyQuaternion(R); fq.premultiply(R); } if (this.dead < 0) tf.y = Math.max(tf.y, a.y * 0.86); ft.lerp(tf, m); pole.lerp(k, m).normalize(); }
+      let fy2 = 0; if (this.dead < 0 && this.lod !== 2 && this.air < 0.3 && !this.shotW && ['stand', 'talk', 'armsFolded', 'cower'].includes(this.mode)) fy2 = this.feet.hold(s, ft, m > 0.5 ? mo.pos[`ball_${q}`].y < J[`ball_${q}`].y + 0.055 : fy < 0.02, this.root.position, this.root.rotation.y, dt, this.speed > 0.15); else this.feet.f[s] = null;
       if (this.footGround && this.dead < 0) { const c = Math.cos(this.root.rotation.y), n = Math.sin(this.root.rotation.y); ft.y += clamp(this.footGround(this.root.position.x + ft.x * c + ft.z * n, this.root.position.z - ft.x * n + ft.z * c) - this.root.position.y, -0.3, 0.35); }
-      const w = this.leg[s].solve(hp, ft, pole, pq), fr = euler(pitch, yaw + P('pry') * 0.2, 0, Qn()); if (fq) fr.slerp(fq, m); b[`foot_${q}`].quaternion.copy(w).invert().multiply(fr); b[`ball_${q}`].quaternion.setFromAxisAngle(V(1, 0, 0), -clamp(pitch, 0, 0.7) * 0.8); if (m) b[`ball_${q}`].quaternion.slerp(mo.w(`foot_${q}`).clone().invert().multiply(mo.w(`ball_${q}`)), m);
+      const w = this.leg[s].solve(hp, ft, pole, pq), fr = euler(pitch, yaw + P('pry') * 0.2, 0, Qn()); if (fq) fr.slerp(fq, m); if (fy2) { fr.premultiply(Qn().setFromAxisAngle(V(0, 1, 0), fy2)); } b[`foot_${q}`].quaternion.copy(w).invert().multiply(fr); b[`ball_${q}`].quaternion.setFromAxisAngle(V(1, 0, 0), -clamp(pitch, 0, 0.7) * 0.8); if (m) b[`ball_${q}`].quaternion.slerp(mo.w(`foot_${q}`).clone().invert().multiply(mo.w(`ball_${q}`)), m);
     }
     // face
     if (this.speaking > 0) this.speaking -= dt; const F = this.face, blow = ['dazed', 'choked'].includes(this.mode) ? 0.8 : 0; if (this.speaking <= 0) F.hush(); if (this.lod > 0) return;

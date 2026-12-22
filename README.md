@@ -128,6 +128,8 @@ ghost/
 | `ghost/story/episode-1.ink`, `episode-2.ink` | Every line, choice and consequence |
 | `ghost/src/main.js`, `ep2.js` | Mission flow, what the script can trigger, saving, menus |
 | `ghost/src/fight.js` | The prompt fights, beat by beat (`FIGHTS`) |
+| `ghost/src/people/clearance.js` | Keeps a gun outside the body of whoever holds it |
+| `ghost/src/people/feet.js` | Pins planted feet to the ground; small steps when turning on the spot |
 | `ghost/src/people/face.js` | Expressions (`MOODS`), lip movement, blinking and eye direction. In the script, `# mood: sad` sets the speaker's face and `# react: hurt` the listener's |
 | `ghost/src/people/cast.js` | Skin, eyes, hair and cloth |
 | `ghost/src/film.js`, `stage.js` | Contact shade, soft background in close-ups, light and colour |
