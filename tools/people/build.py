@@ -70,15 +70,20 @@ def morph(c, extra=()):
                 h = c.get('height', 0.0)
                 if h: v += target(f"macrodetails/height/{s}-{a}-{m}-{w}-{'max' if h > 0 else 'min'}height") * k * abs(h)
                 v += target(f'macrodetails/proportions/{s}-{a}-{m}-{w}-idealproportions') * k * c.get('ideal', 0.15)
-    for n, k in list(c.get('face', {}).items()) + list(extra):
+    big = .75 if s == 'female' else .5  # a little more eye than life, so that a look reads across a room
+    for n, k in [('*eyes/?-eye-scale-incr', big), ('*eyes/?-eye-height2-incr', big * .6)] + list(c.get('face', {}).items()) + list(extra):
         if n.startswith('*'): v += (target(n[1:].replace('?', 'l')) + target(n[1:].replace('?', 'r'))) * k
         else: v += target(n) * k
     return v * 0.1
 
 def expression(n): return [(f'expression/units/caucasian/{x}', k) for x, k in n]
 LIPS = lips()
-TALK = expression([('mouth-open', .75), ('mouth-parling', .35)])
-BLINK = expression([('eye-left-closure', 1), ('eye-right-closure', 1)])
+BOTH = lambda n, k: [(n.replace('?', 'left'), k), (n.replace('?', 'right'), k)]
+# Everything a face can do. The game mixes these (ghost/src/people/face.js).
+SHAPES = {k: expression(v) for k, v in {
+    'talk': [('mouth-open', .75), ('mouth-parling', .35)], 'blink': BOTH('eye-?-closure', 1), 'down': BOTH('eyebrows-?-down', 1.15) + [('nose-compression', .3)], 'inner': BOTH('eyebrows-?-inner-up', 1.2), 'up': BOTH('eyebrows-?-up', 1.1),
+    'wide': BOTH('eye-?-opened-up', 1), 'slit': BOTH('eye-?-slit', 1), 'smile': [('mouth-corner-puller', 1)], 'frown': [('mouth-depression', 1)], 'press': [('mouth-compression', 1)],
+    'snarl': [('mouth-upward-retraction', .6)] + BOTH('nose-?-elevation', .8), 'ooh': [('mouth-protusion', .6), ('mouth-pursing', .5)], 'ee': [('mouth-retraction', .7), ('mouth-part-later', .4)] }.items()}
 
 # ------------------------------------------------------------------ Blender helpers
 def mesh_obj(v, f, name='m'):
@@ -146,12 +151,12 @@ HEX = lambda h: [((h >> s) & 255) / 255 for s in (16, 8, 0)]
 class Person:
     def __init__(s, c):
         s.c = c; s.v = morph(c); s.y0 = s.v[verts('body')][:, 1].min(); s.v[:, 1] -= s.y0; s.v[:, 1] += c.get('sole', .012)
-        s.talk = morph(c, TALK) ; s.talk[:, 1] += c.get('sole', .012) - s.y0; s.blink = morph(c, BLINK); s.blink[:, 1] += c.get('sole', .012) - s.y0
+        s.face = {k: s.v + sum(target(n) * q for n, q in x) * .1 for k, x in SHAPES.items()}
         s.j = {b: s.v[verts(RIG[b]['head']['cube_name'])].mean(0) for b in BONES}
         s.H = s.v[verts('body')][:, 1].max(); s.parts = []; s.cover = np.zeros(len(V0), bool)
     def y(s, bone): return s.j[bone][1]
-    def add(s, name, mat, v, f, w, uv=None, col=None, talk=None, blink=None, tag=''):
-        s.parts.append(dict(name=name, mat=mat, v=np.asarray(v, float), f=f, w=w, uv=uv, col=col, talk=talk, blink=blink, tag=tag))
+    def add(s, name, mat, v, f, w, uv=None, col=None, face=None, tag=''):
+        s.parts.append(dict(name=name, mat=mat, v=np.asarray(v, float), f=f, w=w, uv=uv, col=col, face=face, tag=tag))
     def proxy(s, rel, name, mat, tag='', grow=0.0, filt=None, face=False):
         d = json.load(open(os.path.join(A, rel))); ref = np.array(d['ref_vIdxs']); w = np.array(d['weights']); off = np.array(d['offsets']) * .1
         at = lambda vv: (vv[ref] * w[:, :, None]).sum(1) + off
@@ -178,7 +183,7 @@ class Person:
             nf.append(r)
         ix = np.array([x for x, _ in nv]); iu = np.array([y for _, y in nv]); u = uvs[iu]
         nn = normals(v, fs)[ix]
-        s.add(name, mat, v[ix], nf, ww[ix], uv=u, tag=tag, talk=at(s.talk)[ix] if face else None, blink=at(s.blink)[ix] if face else None); s.parts[-1]['n'] = nn; return v, fs, ww
+        s.add(name, mat, v[ix], nf, ww[ix], uv=u, tag=tag, face={k: at(x)[ix] for k, x in s.face.items()} if face else None); s.parts[-1]['n'] = nn; return v, fs, ww
 
     # ---- body: only what the clothes leave showing is kept
     def skin(s, low_sleeve, neck, tee=None):
@@ -198,12 +203,14 @@ class Person:
                 r.append(key[(a, b)])
             nf.append(r)
         ix = np.array([a for a, _ in nv]); n0 = normals(s.v, [F[k] for k in src])[ix]
-        s.add('skin', 'skin', s.v[ix], nf, W[ix], uv=UV[[b for _, b in nv]], talk=s.talk[ix], blink=s.blink[ix]); s.parts[-1]['n'] = n0
+        s.add('skin', 'skin', s.v[ix], nf, W[ix], uv=UV[[b for _, b in nv]], face={k: x[ix] for k, x in s.face.items()}); s.parts[-1]['n'] = n0
         if s.c.get('gloves') or tee:
             col = np.ones((len(ix), 4)); u = (s.v[ix][:, 1] < s.y('neck_01') - .012) & (np.abs(s.v[ix][:, 0]) < .2) if tee else np.zeros(len(ix), bool); col[u, 3] = 0; col[u, :3] = HEX(tee or 0); s.parts[-1]['col'] = col
         if s.c.get('gloves'):
             g = np.array([W[i][[BONES.index(b) for b in BONES if any(q in b for q in ('hand', 'index', 'middle', 'ring', 'pinky', 'thumb'))]].sum() > .5 for i in ix]); col[:, 3] = np.where(g, 0, 1); col[g, :3] = HEX(0x4d4333); s.parts[-1]['col'] = col
-    def eyes(s): s.proxy('proxies/eyes/Low-Poly/Low-Poly.json', 'eyes', 'eye'); s.proxy(f"proxies/eyebrows/{s.c.get('brow', 'eyebrow001')}/{s.c.get('brow', 'eyebrow001')}.json", 'brows', 'hair:brow', face=True); s.proxy('proxies/eyelashes/eyelashes02/eyelashes02.json', 'lashes', 'hair:lash', face=True)
+    def eyes(s): s.proxy('proxies/eyes/Low-Poly/Low-Poly.json', 'eyes', 'eye'); s.teeth(); s.proxy('proxies/eyelashes/eyelashes02/eyelashes02.json', 'lashes', 'hair:lash', face=True)
+    def teeth(s):
+        ids, f, _ = region(np.concatenate([verts('helper-upper-teeth'), verts('helper-lower-teeth')])); w = np.zeros((len(ids), len(BONES))); w[:, BONES.index('head')] = 1; s.add('teeth', 'teeth', s.v[ids], f, w, face={k: x[ids] for k, x in s.face.items()})
     def hair(s, n, tag='hair'): s.proxy(f'proxies/hair/{n}/{n}.json', 'hair', f'hair:{n}', tag=tag)
 
     def beard(s, length=.018, colour=0x15110e, low=0.0):
@@ -228,7 +235,7 @@ class Person:
             edge = e2
         gv = lambda b: b[ids] + n * (.0014 + length * k * (1 - edge * .9))[:, None]
         col = np.ones((len(v), 4)); col[:, :3] = HEX(colour); col[:, 3] = (1 - edge * .6) * min(1.3, .45 + length * 60) / 1.3
-        o = smooth(gv(s.v), f, 1, .4); s.add('beard', 'beard', o, f, W[ids], col=col, talk=o + s.talk[ids] - s.v[ids], blink=None, tag='beard'); s.parts[-1]['n'] = normals(o, f)
+        o = smooth(gv(s.v), f, 1, .4); s.add('beard', 'beard', o, f, W[ids], col=col, face={k: o + x[ids] - s.v[ids] for k, x in s.face.items()}, tag='beard'); s.parts[-1]['n'] = normals(o, f)
 
     # ---- cloth
     def cloth(s, name, parts, colour, voxel=.014, it=8, tris=5200, tag='', post=None, src=None):
@@ -338,11 +345,11 @@ class Person:
             for i in range(n): f.append([j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n])
         return np.array(v), f
     def cap(s, colour, brim=True, tag='hat', badge=None, tall=1.0):
-        _, _, c, r = s.crown(.01, .03); C = HEX(colour); r = (r[0], r[1] * tall, r[2]); ps = [(s.dome(c, r, flat=.55), C), (tube([[math.cos(a) * r[0] * 1.012, c[1] + .012, c[2] + math.sin(a) * r[2] * 1.012] for a in np.linspace(0, 2 * math.pi, 28, False)], .014, 6, .28, (0, 1, 0)), [x * .8 for x in C])]
+        _, _, c, r = s.crown(.01, .046); C = HEX(colour); r = (r[0], r[1] * tall, r[2]); ps = [(s.dome(c, r, flat=.55), C), (tube([[math.cos(a) * r[0] * 1.012, c[1] + .012, c[2] + math.sin(a) * r[2] * 1.012] for a in np.linspace(0, 2 * math.pi, 28, False)], .014, 6, .28, (0, 1, 0)), [x * .8 for x in C])]
         if brim:
             v, f = [], []; 
             for j in range(5):
-                for i in range(13): a = math.radians(25 + 130 * i / 12); e = j / 4; k = 1 + .46 * e * math.sin((a - math.radians(25)) / math.radians(130) * math.pi) ** .6; v.append([math.cos(a) * r[0] * (1 + .04 * e), c[1] + .004 - .03 * e * e - .022 * (math.cos(a) ** 2) * e, c[2] + math.sin(a) * r[2] * k])
+                for i in range(13): a = math.radians(25 + 130 * i / 12); e = j / 4; k = 1 + .46 * e * math.sin((a - math.radians(25)) / math.radians(130) * math.pi) ** .6; v.append([math.cos(a) * r[0] * (1 + .04 * e), c[1] + .004 - .008 * e * e - .02 * (math.cos(a) ** 2) * e, c[2] + math.sin(a) * r[2] * k])
             for j in range(4):
                 for i in range(12): f.append([j * 13 + i, j * 13 + i + 1, (j + 1) * 13 + i + 1, (j + 1) * 13 + i])
             o = mesh_obj(v, f); apply(o, 'SOLIDIFY', thickness=.004, offset=0); ps.append((arrays(o), [x * .85 for x in C]))
@@ -443,8 +450,11 @@ def pack():
             e['ix'] = put(tri.astype('<u2').ravel()); assert len(v) < 65536
             if p['uv'] is not None: e['uv'] = put(np.round(np.clip(p['uv'], 0, 1) * 65535).astype('<u2'))
             if p['col'] is not None: e['c'] = put(np.round(np.clip(p['col'], 0, 1) * 255).astype('u1'))
-            for m in ('talk', 'blink'):
-                if p[m] is not None: e[m] = put(np.round(np.clip((p[m] - v), -.05, .05) / .05 * 127).astype('i1'))
+            if p['face']:
+                e['face'] = {}
+                for k, x in p['face'].items():
+                    d = x - v; top = float(np.abs(d).max())
+                    if top > 2e-4: d[np.abs(d) < top * .006] = 0; e['face'][k] = [put(np.round(d / top * 127).astype('i1')), round(top, 5)]
             parts.append(e)
         index['people'][name] = dict(height=round(float(s.H), 3), joints=[[round(float(x), 4) for x in s.j[b]] for b in BONES], parts=parts); print(name, round(float(s.H), 2), sum(p['n'] for p in parts), sum(p['i'] for p in parts) // 3, [q['name'] for q in parts], flush=True)
     j = json.dumps(index, separators=(',', ':')).encode()
@@ -461,8 +471,42 @@ def textures():
         blur = np.asarray(im.filter(ImageFilter.GaussianBlur(24)), float); d = np.clip(.5 + (a - blur) / 120, 0, 1) * (np.asarray(ao, float) / 255)
         Image.fromarray((d * 255).astype('u1')).convert('RGB').save(os.path.join(OUT, n + '.webp'), quality=82); Image.open(t + '_normal.png').convert('RGB').save(os.path.join(OUT, n + '_n.webp'), quality=82)
     for n in ('short01', 'short02', 'short04', 'long01'): Image.open(os.path.join(A, f'proxies/hair/{n}/textures/{n}_diffuse.png')).convert('RGBA').save(os.path.join(OUT, f'hair_{n}.webp'), quality=80)
-    Image.open(os.path.join(A, 'proxies/eyebrows/eyebrow001/textures/eyebrow001.png')).convert('RGBA').save(os.path.join(OUT, 'hair_brow.webp'), quality=80); Image.open(os.path.join(A, 'proxies/eyelashes/eyelashes02/textures/eyelashes02.png')).convert('RGBA').save(os.path.join(OUT, 'hair_lash.webp'), quality=80)
-    Image.open(os.path.join(A, 'proxies/eyes/Low-Poly/textures/brown_eye.png')).convert('RGB').resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, 'eye.webp'), quality=85)
+    Image.open(os.path.join(A, 'proxies/eyelashes/eyelashes02/textures/eyelashes02.png')).convert('RGBA').save(os.path.join(OUT, 'hair_lash.webp'), quality=80)
 
+def ink():
+    """The drawn lines of a face. Nine masks over the head's part of the skin texture: three tiles side by side, three channels each."""
+    U0, U1, T0, T1, R = .74, 1.0, .33, .71, 2560; w, h = round((U1 - U0) * R), round((T1 - T0) * R); P = np.full((h, w, 3), -9.0); body = np.zeros(len(V0), bool); body[verts('body')] = True
+    for f, t in zip(F, FT):  # which point of the head each texel shows
+        if not body[f].all() or V0[f][:, 1].min() < 5.6: continue
+        for k in range(1, len(f) - 1):
+            a = V0[[f[0], f[k], f[k + 1]]]; u = UV[[t[0], t[k], t[k + 1]]]; q = np.c_[(u[:, 0] - U0) * R, (1 - u[:, 1] - T0) * R]; lo = np.maximum(np.floor(q.min(0)).astype(int) - 1, 0); hi = np.minimum(np.ceil(q.max(0)).astype(int) + 2, [w, h])
+            if (hi <= lo).any(): continue
+            gx, gy = np.meshgrid(np.arange(lo[0], hi[0]), np.arange(lo[1], hi[1])); e1, e2 = q[1] - q[0], q[2] - q[0]; d = e1[0] * e2[1] - e2[0] * e1[1]
+            if abs(d) < 1e-9: continue
+            dx, dy = gx + .5 - q[0, 0], gy + .5 - q[0, 1]; b1 = (dx * e2[1] - e2[0] * dy) / d; b2 = (e1[0] * dy - dx * e1[1]) / d; m = (b1 > -.06) & (b2 > -.06) & (b1 + b2 < 1.06); P[gy[m], gx[m]] = a[0] + b1[m][:, None] * (a[1] - a[0]) + b2[m][:, None] * (a[2] - a[0])
+    X, Y, Z = np.abs(P[..., 0]), P[..., 1], P[..., 2]; wob = lambda v: v
+    def field(pts, ws):  # 1 in the middle of the stroke, 0 at twice its width
+        best = np.zeros(X.shape)
+        for (a, b), (r0, r1) in zip(zip(pts, pts[1:]), zip(ws, ws[1:])):
+            a, b = np.array(a), np.array(b); ab = b - a; t = np.clip(((X - a[0]) * ab[0] + (Y - a[1]) * ab[1]) / (ab @ ab), 0, 1); d = np.hypot(X - a[0] - t * ab[0], Y - a[1] - t * ab[1]); best = np.maximum(best, 1 - d / (2 * (r0 + (r1 - r0) * t)))
+        return np.where(Z > .55, np.clip(best, 0, 1), 0)
+    st = lambda pts, *ws: np.clip((field(pts, np.interp(np.linspace(0, 1, len(pts)), np.linspace(0, 1, len(ws)), ws)) - .38) / .24, 0, 1); mx = lambda *a: np.maximum.reduce(a)
+    brow = field([(.10, 7.425), (.18, 7.465), (.30, 7.50), (.42, 7.505), (.52, 7.46), (.585, 7.405)], [.036, .046, .043, .034, .022, .008])
+    lids = mx(st([(.175, 7.262), (.205, 7.305), (.25, 7.332), (.32, 7.345), (.39, 7.337), (.445, 7.308), (.505, 7.272)], .006, .015, .017, .019, .006), st([(.23, 7.375), (.31, 7.395), (.41, 7.385), (.49, 7.335)], .003, .006, .003) * .75, st([(.25, 7.243), (.33, 7.236), (.42, 7.252), (.465, 7.282)], .003, .006, .007) * .8)
+    nose = mx(st([(.06, 6.872), (.10, 6.876), (.135, 6.856)], .008, .017, .008), st([(.158, 6.985), (.176, 6.925), (.160, 6.872)], .003, .008, .005) * .85)
+    mouth = mx(st([(0, 6.611), (.06, 6.614), (.14, 6.612), (.22, 6.610), (.272, 6.604)], .009, .010, .008, .013), st([(0, 6.478), (.08, 6.484), (.12, 6.495)], .008, .006, .002) * .6)
+    lips = np.clip(field([(0, 6.61), (.12, 6.61), (.235, 6.607)], [.092, .078, .016]) * 2.2 - .9, 0, 1)
+    pinch = mx(st([(.040, 7.375), (.047, 7.43), (.040, 7.50), (.050, 7.545)], .003, .011, .009, .002), st([(.092, 7.395), (.078, 7.44), (.082, 7.475)], .002, .007, .002) * .8, st([(0, 7.335), (.05, 7.343), (.085, 7.33)], .006, .002) * .8, st([(.075, 7.26), (.10, 7.21)], .004, .002) * .6)
+    worry = mx(st([(0, 7.665), (.12, 7.678), (.26, 7.668), (.37, 7.64)], .008, .009, .002), st([(0, 7.765), (.14, 7.772), (.30, 7.752), (.40, 7.72)], .006, .009, .002), st([(.02, 7.868), (.16, 7.868), (.29, 7.845)], .003, .007, .002))
+    fold = mx(st([(.195, 6.965), (.245, 6.89), (.295, 6.79), (.325, 6.68), (.322, 6.61)], .003, .010, .011, .003), st([(.53, 7.31), (.615, 7.345)], .008, .001) * .8, st([(.535, 7.275), (.63, 7.272)], .008, .001) * .8, st([(.525, 7.245), (.60, 7.205)], .007, .001) * .8, st([(.24, 7.205), (.33, 7.18), (.43, 7.20)], .002, .007, .002) * .7)
+    droop = mx(st([(.268, 6.602), (.305, 6.555), (.318, 6.49)], .009, .008, .002), st([(0, 6.405), (.07, 6.412), (.11, 6.395)], .009, .006, .002) * .8)
+    tired = mx(st([(.195, 7.225), (.25, 7.175), (.34, 7.150), (.44, 7.175)], .003, .008, .002), st([(.53, 6.99), (.49, 6.86), (.43, 6.74)], .002, .008, .001) * .7, st([(.215, 6.955), (.27, 6.86), (.305, 6.78)], .002, .006, .002) * .8)
+    S = lambda a, b, v: np.clip((v - a) / (b - a), 0, 1); line = np.interp(X, [0, .20, .30, .45, .60, .70, .80], [6.44, 6.47, 6.60, 6.76, 6.93, 7.10, 7.25]); jaw = S(-.06, .10, line - Y) * S(5.75, 6.0, Y) * S(.92, .80, X); tash = np.clip(field([(0, 6.752), (.12, 6.748), (.22, 6.70), (.30, 6.60), (.305, 6.47)], [.036, .040, .036, .034, .036]) * 1.7, 0, 1); beard = mx(jaw, tash) * (1 - S(.35, .8, lips)) * (Z > -.6)
+    for n, C in enumerate(((brow, mx(lids, nose, mouth), lips), (pinch, worry, fold), (droop, tired, beard))):
+        for k, c in enumerate(C): sheet = np.zeros((h, w * 3, 3)) if n == k == 0 else sheet; sheet[:, n * w:(n + 1) * w, k] = np.round(c * 31) / 31
+    im = Image.fromarray((sheet * 255).astype('u1')); im.save(os.path.join(OUT, 'ink.webp'), lossless=True, quality=100, method=6); print('ink', im.size, os.path.getsize(os.path.join(OUT, 'ink.webp')))
+
+if ONLY == ['ink']: ink(); sys.exit()
+if not ONLY: ink()
 if not ONLY: textures()
 pack()

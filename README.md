@@ -75,6 +75,7 @@ In a fight, time slows and a prompt appears: press the letter shown before its r
 | `ghost/src/story.ink` | Every line, choice and consequence |
 | `ghost/src/main.js` | Mission flow, what the script can trigger, saving, menus |
 | `ghost/src/fight.js` | The prompt fights, beat by beat (`FIGHTS`) |
+| `ghost/src/people/face.js` | Expressions (`MOODS`), lip movement, blinking and eye direction. In `story.ink`, `# mood: sad` sets the speaker's face and `# react: hurt` the listener's |
 | `ghost/src/comic.js` | The comic look: brush, stepped light, shadows, outlines |
 | `ghost/src/ai.js`, `player.js` | Enemies, the player |
 | `ghost/src/world/` | Terrain, town, depot, border, materials, sky |
