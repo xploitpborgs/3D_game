@@ -79,7 +79,7 @@ export class Person {
       this.hand[s] = { q0: frameQ(f, p, Qn()).invert(), axis: V().crossVectors(p, f).normalize().negate(), f, p };
     }
     this.p = new Float32Array(CH.length); this.t = new Float32Array(CH.length); this.set(this.p, POSES.stand(0, 0)); this.phase = Math.random(); this.mode = 'stand'; this.modeT = Math.random() * 9; this.time = this.k; this.speaking = 0; this.face = new Face(look.mood); this.lookX = this.lookY = 0;
-    this.speed = 0; this.dir = { x: 0, z: 1 }; this.crouch = 0; this.crouchT = 0; this.aim = 0; this.aiming = false; this.pitch = 0; this.dead = -1; this.flinch = 0; this.flinchDir = 1; this.punchT = -1; this.punchArm = 'L'; this.reload = 0; this.lookAt = null; this.lx = this.ly = 0; this.recoil = 0; this.footGround = null; this.feet = new Feet(); this.tense = 0; this.tenseT = 1; this.hipTurn = 0; this.swayX = this.swayY = 0; this.lastYaw = 0;
+    this.speed = 0; this.dir = { x: 0, z: 1 }; this.crouch = 0; this.crouchT = 0; this.aim = 0; this.aiming = false; this.pitch = 0; this.dead = -1; this.flinch = 0; this.flinchDir = 1; this.punchT = -1; this.punchArm = 'L'; this.reload = 0; this.lookAt = null; this.lx = this.ly = 0; this.recoil = 0; this.footGround = null; this.feet = new Feet(); this.gaitOf = {}; this.gw = {}; this.wasMoving = false; this.lean = this.push = 0; this.oldSpeed = 0; this.tense = 0; this.tenseT = 1; this.hipTurn = 0; this.swayX = this.swayY = 0; this.lastYaw = 0;
     if (gun) { this.gun = gun === 'pistol' ? makePistol() : makeRifle(gun); this.body.add(this.gun); this.armed = true; this.gunW = 1; this.clear = new Clearance(this, DATA.bones, this.gun); } this.gunW ??= 0;
   }
   set(arr, o) { arr.fill(0); for (const k in BASE) arr[K[k]] = BASE[k]; for (const k in o) arr[K[k]] = o[k]; }
@@ -120,18 +120,22 @@ export class Person {
     let base = 0; this.turnHip = this.hipTurn *= moving ? 1 : Math.exp(-14 * dt);
     if (moving) {
       // Forwards, sideways and backwards each have a recording; for the angles between, the hips turn into the movement and the chest stays on target.
-      const fw = 1 - smooth(0.75, 1.15, at), bk = smooth(1.95, 2.4, at), sd = Math.max(0, 1 - fw - bk), A = [], up = 1 - cr, pace = (a, b, w) => { if (w < 0.004) return; const r = clamp((v - M.clips[a].sp) / (M.clips[b].sp - M.clips[a].sp)); A.push([a, w * (1 - r)], [b, w * r]); };
-      if (armed) { pace('rwalk', 'rrun', fw * up); if (side > 0) pace('rleft', 'rrunB', sd * up); else pace('rright', 'rrunA', sd * up); pace('rback', 'rrunback', bk * up); } else { pace('walk', 'run', (fw + sd) * up); pace('back', 'rrunback', bk * up); }
+      const fw = 1 - smooth(0.75, 1.15, at), bk = smooth(1.95, 2.4, at), sd = Math.max(0, 1 - fw - bk), A = [], up = 1 - cr, first = !this.wasMoving;
+      // Every pace is one recording near its own true speed. A walk and a run are never mixed, except for the moment of changing from one to the other.
+      const want = {}, pace = (key, set, w) => { if (w < 0.004) return; const off = (n) => Math.abs(Math.log(v / M.clips[n].sp)); let best = this.gaitOf[key] ?? set[0]; if (!set.includes(best) || first) best = set[0]; for (const n of set) if (off(n) < off(best) - (first ? 0 : 0.12)) best = n; this.gaitOf[key] = best; want[best] = (want[best] ?? 0) + w; };
+      if (armed) { pace('f', ['walk', 'rrun', 'run'], fw * up); if (side > 0) pace('l', ['rleft', 'rrunB'], sd * up); else pace('r', ['rright', 'rrunA'], sd * up); pace('b', ['rback', 'rrunback'], bk * up); } else { pace('f', ['walk', 'rrun', 'run'], (fw + sd) * up); pace('b', ['rback', 'rrunback'], bk * up); }
+      if (first) { this.gw = {}; this.phase = 0; } const ease = first ? 1 : damp(11, dt); for (const n of new Set([...Object.keys(this.gw), ...Object.keys(want)])) { const w = (this.gw[n] = lerp(this.gw[n] ?? 0, want[n] ?? 0, ease)); if (w > 0.004) A.push([n, w]); else delete this.gw[n]; }
       let hip = armed ? fw * th + sd * (th - side * 1.571) + bk * (th - side * 3.1416) : bk > 0.5 ? th - side * 3.1416 : clamp(th, -1.2, 1.2); if (cr > 0.01) { A.push(['crun', cr]); hip = lerp(hip, clamp(Math.atan2(this.dir.x * (this.dir.z >= -0.2 ? 1 : -1), Math.abs(this.dir.z) + 0.01), -1.1, 1.1), cr); }
       this.hipTurn += (clamp(hip, -1.2, 1.2) - this.hipTurn) * damp(16, dt); this.turnHip = this.hipTurn;
       let stride = 0; for (const [n, w] of A) stride += M.clips[n].sp * M.clips[n].dur * w; const rate = clamp(v / Math.max(0.2, stride), 0.45, 2.3) * (cr > 0.5 && this.dir.z < -0.2 ? -1 : 1); this.phase = (this.phase + rate * dt + 1) % 1; for (const [n, w] of A) L.push([n, (this.phase + M.clips[n].ph) * M.clips[n].dur, w]); base = 1; }
     else if (this.aim > 0.02 && this.gunW > 0.3 && this.dead < 0 && cr < 0.95) { base = this.aim * (1 - cr); L.push(['aim', this.time, 1]); }
     if (this.air > 0.01 && this.dead < 0) { L.push(['jump', 0.28, this.air * 3]); base = Math.max(base, this.air); }
     this.moW += (base - this.moW) * damp(base > this.moW ? 20 : 13, dt); let hold = 0, head = 0; for (let i = this.shots.length - 1; i >= 0; i--) { const q = this.shots[i]; q.t = Math.min(q.to, q.t + dt * q.rate); const end = q.t >= q.to && !q.hold; q.v = clamp(q.v + dt / (end ? -q.fo : q.fi)); if (end && q.v <= 0) { this.shots.splice(i, 1); continue; } hold = Math.max(hold, q.v * q.w); head = Math.max(head, q.v * q.w * q.head); }
-    if (!L.length && this.lastL) L.push(...this.lastL); else if (L.length) this.lastL = L.map((q) => [...q]); let sumL = 0; for (const q of L) sumL += q[2]; const k = this.moW * (1 - hold) / (sumL || 1); for (const q of L) q[2] *= k; for (const q of this.shots) L.push([q.name, q.t, q.v * q.w]);
+    this.wasMoving = moving; if (!L.length && this.lastL) L.push(...this.lastL); else if (L.length) this.lastL = L.map((q) => [...q]); let sumL = 0; for (const q of L) sumL += q[2]; const k = this.moW * (1 - hold) / (sumL || 1); for (const q of L) q[2] *= k; for (const q of this.shots) L.push([q.name, q.t, q.v * q.w]);
     this.mW = this.moW * (1 - hold) + hold; this.shotW = hold; this.headW = head; if (this.mW > 0.003) { if (!this.mo.sample(L)) this.mW = 0; } else this.mW = 0;
   }
   apply(dt, t) {
+    if (dt > 0) { const y = this.root.rotation.y, dy = Math.atan2(Math.sin(y - this.lastYaw), Math.cos(y - this.lastYaw)) / dt; this.lastYaw = y; const k = damp(7, dt), calm = 1 - this.aim; this.lean += (clamp(-dy * this.speed * 0.012, -0.14, 0.14) * calm - this.lean) * k; this.push += (clamp((this.speed - this.oldSpeed) / dt * 0.012, -0.12, 0.16) * calm - this.push) * k; this.oldSpeed = this.speed; }
     this.motion(dt); const m = this.mW, mo = this.mo;
     const p = this.p, P = (k) => p[K[k]], b = this.b, J = this.J, S = this.S, fl = this.flinch * Math.sin(Math.min(1, 1 - this.flinch) * 9) * 0.35 + this.flinch * 0.22;
     this.body.rotation.x = P('tilt'); this.body.position.y = P('lift') * S;
@@ -140,7 +144,11 @@ export class Person {
     if (m) { const q = mo.w('pelvis').clone(); if (this.turnHip) q.premultiply(Qn().setFromAxisAngle(V(0, 1, 0), this.turnHip)); pq.slerp(q, m); b.pelvis.position.lerp(mo.pos.pelvis, m); }
     const aimW = this.aim * this.gunW, sx = P('srx') + aimW * 0.05 - fl * 0.6 - this.recoil * 0.05, ready = this.gun ? this.gunW * (1 - this.aim) * Math.max(this.tense, this.crouch) : 0, sy = P('sry') + fl * this.flinchDir - aimW * (0.5 + P('pry') + P('sry')) - ready * 0.32, sz = P('srz'), pt = -this.pitch * aimW * 0.75;
     euler((sx + pt) * 0.3, sy * 0.3, sz * 0.3, b.spine_01.quaternion); euler((sx + pt) * 0.35, sy * 0.35, sz * 0.35, b.spine_02.quaternion); euler((sx + pt) * 0.35, sy * 0.35, sz * 0.35, b.spine_03.quaternion);
-    if (m) { let par = mo.w('pelvis'); const pit = euler((this.recoil * -0.05 - this.pitch * aimW * 0.75 - (this.speed > 0.15 ? this.crouch * 0.42 : 0)) / 3, (-this.turnHip * 0.85 - ready * 0.25) / 3, 0, Qn()); for (const n of ['spine_01', 'spine_02', 'spine_03']) { const w = mo.w(n); b[n].quaternion.slerp(par.clone().invert().multiply(w).premultiply(pit), m); par = w; } }
+    if (m) { let par = mo.w('pelvis'); const pit = euler((this.recoil * -0.05 - this.pitch * aimW * 0.75 - (this.speed > 0.15 ? this.crouch * 0.42 : 0) + this.push) / 3, (-this.turnHip * 0.85 - ready * 0.25) / 3, this.lean / 3, Qn()); for (const n of ['spine_01', 'spine_02', 'spine_03']) { const w = mo.w(n); b[n].quaternion.slerp(par.clone().invert().multiply(w).premultiply(pit), m); par = w; } }
+    if (m && this.gunW > 0.02 && this.dead < 0 && !this.shotW) { // a rifleman stands half side-on, but his back stays upright: take the sideways tilt out of the spine
+      const whole = pq.clone().multiply(b.spine_01.quaternion).multiply(b.spine_02.quaternion).multiply(b.spine_03.quaternion), u = V(0, 1, 0).applyQuaternion(whole), fix = Qn().setFromAxisAngle(V(0, 0, 1), (Math.atan2(u.x, u.y) * 0.85) * m * this.gunW / 2); let par = pq.clone();
+      for (const n of ['spine_01', 'spine_02']) { b[n].quaternion.premultiply(par.clone().invert().multiply(fix).multiply(par)); par = par.multiply(b[n].quaternion); }
+    }
     const q1 = pq.clone().multiply(b.spine_01.quaternion), q2 = q1.clone().multiply(b.spine_02.quaternion), chQ = q2.clone().multiply(b.spine_03.quaternion);
     const s1 = b.spine_01.position.clone().applyQuaternion(pq).add(b.pelvis.position), s2 = b.spine_02.position.clone().applyQuaternion(q1).add(s1), ch = b.spine_03.position.clone().applyQuaternion(q2).add(s2);
     // eyes and head follow whoever matters
@@ -157,7 +165,7 @@ export class Person {
       const carry = V(-0.055, sh.R.y - ch.y - 0.2 + run * 0.03, 0.2), up = V(-0.125, sh.R.y - ch.y - 0.085, 0.23), low = carry.lerp(up, rdy); low.y += Math.sin(step) * 0.012 * bob; low.x += Math.cos(step / 2) * 0.012 * bob; const cr = this.crouch * (1 - a), flat = low.clone(); low.applyQuaternion(chQ); if (cr > 0.01) low.lerp(flat.set(-0.12, 0.0, 0.32), cr); low.add(ch);
       const hi = V(sh.R.x + 0.055, cy + 0.042 + Math.sin(this.pitch) * 0.3, sh.R.z + 0.3 * Math.cos(this.pitch) - this.recoil * 0.045); gp = low.lerp(hi, a);
       const qa = euler(0.62 - run * 0.22, 0.42 + run * 0.12, 0.12 + run * 0.1, Qn()), qb = euler(0.3, 0.45, 0.06, Qn()), ql = chQ.clone().slerp(Qn(), cr).multiply(qa.slerp(qb, rdy)), qh = euler(-this.pitch - this.recoil * 0.05, 0, 0, Qn()); gq = ql.slerp(qh, a); if (r) { gq.multiply(euler(-0.35 * r, 0.1 * r, 0.5 * r, Qn())); gp.y -= 0.03 * r; }
-      if (this.gunW > 0.4 && this.dead < 0) this.clear.solve(gp, gq, ch, chQ, lerp(0.006, 0.0, a));
+      if (this.gunW > 0.4 && this.dead < 0) this.clear.solve(gp, gq, ch, chQ, lerp(0.006 + this.crouch * moving(this) * 0.045, 0.0, a));
       this.gun.position.copy(gp); this.gun.quaternion.copy(gq); this.gun.visible = this.gunW > 0.4; this.gunR = r;
     }
     // arms
