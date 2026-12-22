@@ -1,6 +1,6 @@
 // Bundles Ghost Company into ONE self-contained ghost-company.html (runs by double-click, no server).
 import { build } from 'esbuild';
-import { Compiler } from 'inkjs/dist/ink-full.mjs';
+import { Compiler } from 'inkjs/full';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -20,7 +20,7 @@ export function compileStory() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const out = await build({
     entryPoints: [path.join(src, 'main.js')],
-    bundle: true, minify: true, write: false, format: 'iife', target: 'es2022', loader: { '.webp': 'dataurl' }, legalComments: 'none', logLevel: 'warning',
+    bundle: true, minify: true, write: false, format: 'iife', target: 'es2022', loader: { '.webp': 'dataurl', '.bin': 'binary' }, legalComments: 'none', logLevel: 'warning',
     plugins: [{ name: 'ink', setup(b) { b.onLoad({ filter: /story\.ink$/ }, () => ({ contents: `export default ${JSON.stringify(compileStory())}`, loader: 'js' })); } }],
   });
   const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

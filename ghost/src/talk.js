@@ -1,0 +1,44 @@
+// Runs the ink script: lines, choices, timers, and the camera during a conversation.
+import * as THREE from 'three';
+import { Story } from 'inkjs';
+import json from './story.ink';
+import { ray } from './physics.js';
+import { play } from './audio.js';
+import { damp } from '../../src/util.js';
+import { turn } from './ai.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const FULL = { RUSK: 'Rusk', ORTEGA: 'Corporal Ortega', YUSUF: 'Yusuf', RAHIM: 'Captain Rahim', FARZANA: 'Farzana', VOSS: 'Dale Voss', KAMRANI: 'Kamrani', NADIA: 'Nadia Karim', QASEM: 'Haji Qasem', ZALMAY: 'Zalmay', MIRWAIS: 'Mirwais', WHITAKER: 'Colonel Whitaker, on the radio', RADIO: 'Radio', GUARD: 'Guard', 'GATE GUARD': 'Gate guard' };
+export function makeTalk(G) {
+  const T = { on: false, story: new Story(json) }, ui = G.ui, cam = G.st.camera; let q = null, t = 0, choices = null, left = 0, total = 0, shown = 0, shot = null, done = null, timerNext = 0;
+  T.vars = T.story.variablesState; T.reset = () => { T.story.ResetState(); T.vars = T.story.variablesState; };
+  T.save = () => T.story.state.ToJson(); T.load = (s) => { T.story.state.LoadJson(s); T.vars = T.story.variablesState; };
+  T.start = (knot, partner, after) => { T.on = true; T.partner = partner; done = after; T.story.ChoosePathString(knot); G.mode = 'talk'; G.input.release(); ui.bars(true); ui.prompt(''); ui.cross(false, 9); G.player.body.aiming = false; G.player.body.crouchT = 0; G.player.crouched = false; G.player.body.speed = 0; choices = null; shot = null; timerNext = 0; T.next(true); };
+  const tags = (list) => { for (const g of list ?? []) { const [k, ...r] = g.split(':'), v = r.join(':').trim(); if (k === 'do') G.act(v); else if (k === 'note') ui.note(v); else if (k === 'clue') G.clue(v); else if (k === 'timer') timerNext = +v; } };
+  T.next = (first) => {
+    if (T.hold) return; const s = T.story;
+    while (s.canContinue) { const raw = s.Continue().trim(), tg = s.currentTags; if (!raw) { tags(tg); if (T.hold) { ui.line(null, ''); return; } continue; } const m = raw.match(/^([A-Z][A-Z ]+): (.*)$/s); q = { who: m ? m[1] : null, text: m ? m[2] : raw }; tags(tg); if (!T.on) return; ui.line(q.who && (FULL[q.who] ?? q.who), q.text); t = 0; shown = Math.max(1.5, q.text.length * 0.052 + 0.9); const a = G.actor(q.who); if (a) { a.speaking = shown - 0.5; } if (q.who === 'WHITAKER' || q.who === 'RADIO') play('radio'); frame(q.who, first); first = false; return; }
+    const cs = s.currentChoices; if (cs.length) { const silent = cs.findIndex((c) => c.tags?.includes('silent')), vis = cs.map((c, i) => i).filter((i) => i !== silent || !timerNext); T.silent = silent; choices = vis; total = left = timerNext; timerNext = 0; ui.picks(vis.map((i) => cs[i].text), (i) => T.pick(i)); G.input.free(); return; }
+    T.end();
+  };
+  T.pick = (i) => { if (!choices || choices[i] === undefined) return; const c = choices[i]; take(c); };
+  const take = (c) => { choices = null; ui.timer(null); ui.picks([]); play('choose'); T.story.ChooseChoiceIndex(c); T.next(); };
+  T.skip = () => { if (T.on && !choices && t > 0.25 && !T.hold) { const a = G.actor(q?.who); if (a) a.speaking = 0; T.next(); } };
+  T.end = () => { T.on = false; shot = null; ui.talkOff(); ui.bars(false); G.player.snap = true; if (G.mode === 'talk') { G.mode = 'play'; G.relock(); } const f = done; done = null; f?.(); };
+  T.abort = () => { T.on = false; T.hold = false; choices = null; shot = null; done = null; ui.talkOff(); ui.bars(false); };
+  function frame(who, cut) { // over the listener's shoulder, towards whoever is talking
+    const P = G.player, partner = T.partner && !T.partner.gone ? T.partner : null, sp = who === 'RUSK' ? P : G.actorNpc(who) ?? partner; const same = shot && shot.who === (who ?? 'nar'); if (same && !cut) return; let a = sp ?? P, b = a === P ? partner : P; if (!who || !b) { a = partner ?? P; b = P; }
+    const ha = a.body.headPos(), hb = b && b !== a ? b.body.headPos() : ha.clone().add(V(Math.sin(a.yaw) * 1.6, 0, Math.cos(a.yaw) * 1.6)); if (ha.distanceTo(hb) > 7) hb.copy(ha).add(V(Math.sin(a.yaw), 0, Math.cos(a.yaw)).multiplyScalar(1.8)); const d = a.lying ? V(Math.sin(a.yaw), 0, Math.cos(a.yaw)).multiplyScalar(1.7) : hb.clone().sub(ha).setY(0), L = Math.max(0.4, d.length()); d.normalize(); const side = V(-d.z, 0, d.x), wide = !who || !partner;
+    let best = null; for (const s of T.side === -1 ? [-1, 1] : [1, -1]) { const from = ha.clone().addScaledVector(d, wide ? Math.max(2.3, L + 0.5) : Math.min(1.5, L * 0.55 + 0.5)).addScaledVector(side, s * (wide ? 1.15 : 0.62)); from.y = Math.max(ha.y + (wide ? 0.32 : 0.05), G.player.pos.y + 0.6); const e = from.clone().sub(ha), l = e.length(); e.normalize(); const r = ray(ha.x, ha.y, ha.z, e.x, e.y, e.z, l + 0.2); const score = Math.min(r, l); if (!best || score > best.score + 0.2) best = { score, from: ha.clone().addScaledVector(e, Math.max(0.55, Math.min(l, r - 0.2))) }; }
+    const to = wide ? ha.clone().lerp(hb, 0.32) : ha.clone().addScaledVector(side, -0.05); if (wide) to.y -= 0.18; else to.y -= 0.03; shot = { who: who ?? 'nar', from: best.from, to, fov: wide ? 46 : 34, t: 0, drift: (Math.random() - 0.5) * 0.12, side };
+  }
+  T.update = (dt, I) => {
+    t += dt; const P = G.player, p = T.partner; if (I.take('use') || I.take('fire') || I.take('jump')) T.skip();
+    if (p && !p.gone && p.pos && p !== P) { const a = Math.atan2(p.pos.x - P.pos.x, p.pos.z - P.pos.z); turn(P.body, a, 6, dt); P.body.lookAt = p.body.headPos(); p.body.lookAt = P.body.headPos(); if (!p.lying) turn(p.body, a + Math.PI, 4, dt); if (p.mode === 'stand' && !p.still && !p.body.armed) p.body.setMode(p.body.speaking > 0.2 ? 'talk' : p.rest ?? 'stand'); }
+    P.body.setMode(P.body.speaking > 0.2 ? 'talk' : 'stand'); P.body.root.position.copy(P.pos); P.body.update(dt); if (p && p.body && p.body !== P.body) { p.body.root.position.copy(p.pos); p.body.update(dt); }
+    if (choices) { if (total) { left -= dt; ui.timer(Math.max(0, left / total)); const b = Math.ceil(left); if (b !== T.beat && left < 6) { T.beat = b; play('beat', 0.7); } if (left <= 0) take(T.silent >= 0 ? T.silent : choices.at(-1)); } } else if (!T.hold && t > shown) T.next();
+    if (shot) { shot.t += dt; cam.position.copy(shot.from).addScaledVector(shot.side, shot.drift * Math.min(1, shot.t * 0.12)); cam.lookAt(shot.to); const f = shot.fov * (cam.aspect < 1 ? 1.4 : 1) - Math.min(3, shot.t * 0.35); if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); } P.body.root.visible = cam.position.distanceTo(P.body.headPos()) > 0.4; }
+  };
+  T.peek = () => ({ line: q, choices: choices?.map((i) => T.story.currentChoices[i].text) });
+  return T;
+}

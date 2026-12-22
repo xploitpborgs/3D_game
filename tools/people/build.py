@@ -39,6 +39,7 @@ for b, l in json.load(open(os.path.join(D, 'rigs/standard/weights.game_engine.js
     for i, w in l: W[i, BONES.index(b)] = w
 W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
 
+ARMW = W[:, [i for i, b in enumerate(BONES) if any(q in b for q in ('lowerarm', 'hand', 'index', 'middle', 'ring', 'pinky', 'thumb'))]].sum(1)
 _t = {}
 def target(name):
     if name not in _t:
@@ -48,6 +49,9 @@ def target(name):
             if len(p) == 4 and p[0] != '#': d[int(p[0])] = [float(x) for x in p[1:]]
         _t[name] = d
     return _t[name]
+
+def lips():
+    d = sum(np.linalg.norm(target(f'mouth/mouth-{q}-volume-incr'), axis=1) for q in ('lowerlip', 'upperlip')); b = verts('body'); return b[d[b] > d[b].max() * .3]
 
 def morph(c, extra=()):
     s = c.get('sex', 'male'); v = V0.copy(); age = c.get('age', 0.0)  # 0 young .. 1 old
@@ -65,13 +69,14 @@ def morph(c, extra=()):
                 v += target(f'macrodetails/universal-{s}-{a}-{m}-{w}') * k
                 h = c.get('height', 0.0)
                 if h: v += target(f"macrodetails/height/{s}-{a}-{m}-{w}-{'max' if h > 0 else 'min'}height") * k * abs(h)
-                v += target(f'macrodetails/proportions/{s}-{a}-{m}-{w}-idealproportions') * k * c.get('ideal', 0.5)
+                v += target(f'macrodetails/proportions/{s}-{a}-{m}-{w}-idealproportions') * k * c.get('ideal', 0.15)
     for n, k in list(c.get('face', {}).items()) + list(extra):
         if n.startswith('*'): v += (target(n[1:].replace('?', 'l')) + target(n[1:].replace('?', 'r'))) * k
         else: v += target(n) * k
     return v * 0.1
 
 def expression(n): return [(f'expression/units/caucasian/{x}', k) for x, k in n]
+LIPS = lips()
 TALK = expression([('mouth-open', .75), ('mouth-parling', .35)])
 BLINK = expression([('eye-left-closure', 1), ('eye-right-closure', 1)])
 
@@ -176,14 +181,14 @@ class Person:
         s.add(name, mat, v[ix], nf, ww[ix], uv=u, tag=tag, talk=at(s.talk)[ix] if face else None, blink=at(s.blink)[ix] if face else None); s.parts[-1]['n'] = nn; return v, fs, ww
 
     # ---- body: only what the clothes leave showing is kept
-    def skin(s, low_sleeve, neck):
+    def skin(s, low_sleeve, neck, tee=None):
         body = verts('body'); y = s.v[:, 1]; keep = np.zeros(len(V0), bool); jl, jr = s.j['hand_l'], s.j['hand_r']; el, er = s.j['lowerarm_l'], s.j['lowerarm_r']
         for i in body:
             p = s.v[i]
-            if y[i] > neck and abs(p[0]) < .13: keep[i] = True
+            if (y[i] > neck and abs(p[0]) < .13) or (tee and y[i] > neck - .1 and abs(p[0]) < .075 and p[2] > s.j['neck_01'][2]): keep[i] = True
             for h, e in ((jl, el), (jr, er)):
                 ax = (h - e) / np.linalg.norm(h - e)
-                if np.dot(p - h, ax) > -low_sleeve and np.linalg.norm(p - h) < .34 and np.sign(p[0]) == np.sign(h[0]): keep[i] = True
+                if np.dot(p - h, ax) > -low_sleeve and ARMW[i] > .5 and np.sign(p[0]) == np.sign(h[0]): keep[i] = True
         ids, f, src = region(np.where(keep)[0]); m = {x: i for i, x in enumerate(ids)}
         key, nv, nf = {}, [], []
         for n in src:
@@ -194,33 +199,35 @@ class Person:
             nf.append(r)
         ix = np.array([a for a, _ in nv]); n0 = normals(s.v, [F[k] for k in src])[ix]
         s.add('skin', 'skin', s.v[ix], nf, W[ix], uv=UV[[b for _, b in nv]], talk=s.talk[ix], blink=s.blink[ix]); s.parts[-1]['n'] = n0
+        if s.c.get('gloves') or tee:
+            col = np.ones((len(ix), 4)); u = (s.v[ix][:, 1] < s.y('neck_01') - .012) & (np.abs(s.v[ix][:, 0]) < .2) if tee else np.zeros(len(ix), bool); col[u, 3] = 0; col[u, :3] = HEX(tee or 0); s.parts[-1]['col'] = col
         if s.c.get('gloves'):
-            col = np.ones((len(ix), 4)); g = np.array([W[i][[BONES.index(b) for b in BONES if any(q in b for q in ('hand', 'index', 'middle', 'ring', 'pinky', 'thumb'))]].sum() > .5 for i in ix]); col[:, 3] = np.where(g, 0, 1); col[g, :3] = HEX(0x4d4333); s.parts[-1]['col'] = col
+            g = np.array([W[i][[BONES.index(b) for b in BONES if any(q in b for q in ('hand', 'index', 'middle', 'ring', 'pinky', 'thumb'))]].sum() > .5 for i in ix]); col[:, 3] = np.where(g, 0, 1); col[g, :3] = HEX(0x4d4333); s.parts[-1]['col'] = col
     def eyes(s): s.proxy('proxies/eyes/Low-Poly/Low-Poly.json', 'eyes', 'eye'); s.proxy(f"proxies/eyebrows/{s.c.get('brow', 'eyebrow001')}/{s.c.get('brow', 'eyebrow001')}.json", 'brows', 'hair:brow', face=True); s.proxy('proxies/eyelashes/eyelashes02/eyelashes02.json', 'lashes', 'hair:lash', face=True)
     def hair(s, n, tag='hair'): s.proxy(f'proxies/hair/{n}/{n}.json', 'hair', f'hair:{n}', tag=tag)
 
     def beard(s, length=.018, colour=0x15110e, low=0.0):
         """A shell over jaw and chin, long at the chin and thin at the cheeks. The shader breaks its edge into hair."""
-        lips = s.j['head']; mouth = s.v[verts('joint-mouth')].mean(0); ids = []; ear = s.v[verts('body')]; jz = s.j['head'][2]
+        lips = s.j['head']; LV = s.v[LIPS]; mouth = LV.mean(0); mouth[2] = LV[:, 2].max(); LIPW = np.abs(LV[:, 0]).max() + .004; LIPH = (LV[:, 1].max() - LV[:, 1].min()) / 2 + .003; ids = []; ear = s.v[verts('body')]; jz = s.j['head'][2]
         for i in verts('body'):
             p = s.v[i] - mouth
             if W[i][BONES.index('head')] < .35: continue
             if p[2] < -.105 or p[1] > .034 or p[1] < -.085: continue
-            up = -.012 + .046 * min(1, max(0, (-p[2] - .012) / .06)); inside = (p[0] / .034) ** 2 + ((p[1] + .001) / .0135) ** 2 < 1
-            mous = .008 < p[1] < .021 and abs(p[0]) < .034 and p[2] > -.03
+            up = -.012 + .046 * min(1, max(0, (-p[2] - .012) / .06)); inside = (p[0] / LIPW) ** 2 + (p[1] / LIPH) ** 2 < 1
+            mous = .4 * LIPH < p[1] < LIPH + .012 and abs(p[0]) < LIPW + .006 and p[2] > -.03
             if (p[1] < up and not inside) or (mous and not inside): ids.append(i)
         ids, f, _ = region(np.array(ids)); v = s.v[ids]; n = normals(v, f); n[:, 1] -= .35; n /= np.linalg.norm(n, axis=1, keepdims=True)
-        p = v - mouth; k = np.clip((-p[1] + .012) / .05, .12, 1) * np.clip((p[2] + .1) / .06, .15, 1); edge = np.zeros(len(v)); cnt = {}
+        p = v - mouth; k = np.clip((-p[:, 1] + .012) / .05, .12, 1) * np.clip((p[:, 2] + .1) / .06, .15, 1); edge = np.zeros(len(v)); cnt = {}
         for q in f:
             for a in range(4): e = tuple(sorted((q[a], q[a - 1]))); cnt[e] = cnt.get(e, 0) + 1
         for (a, b), c in cnt.items():
             if c == 1: edge[a] = edge[b] = 1
-        for _ in range(2):
+        for _ in range(1):
             e2 = edge.copy()
-            for q in f: m = edge[q].max() * .5; e2[q] = np.maximum(e2[q], m)
+            for q in f: m = edge[q].max() * .35; e2[q] = np.maximum(e2[q], m)
             edge = e2
-        gv = lambda b: b[ids] + n * (.0025 + length * k * (1 - edge * .9))[:, None]
-        col = np.ones((len(v), 4)); col[:, :3] = HEX(colour); col[:, 3] = 1 - edge * .8
+        gv = lambda b: b[ids] + n * (.0014 + length * k * (1 - edge * .9))[:, None]
+        col = np.ones((len(v), 4)); col[:, :3] = HEX(colour); col[:, 3] = (1 - edge * .6) * min(1.3, .45 + length * 60) / 1.3
         o = smooth(gv(s.v), f, 1, .4); s.add('beard', 'beard', o, f, W[ids], col=col, talk=o + s.talk[ids] - s.v[ids], blink=None, tag='beard'); s.parts[-1]['n'] = normals(o, f)
 
     # ---- cloth
@@ -232,10 +239,10 @@ class Person:
     def shell(s, ids, grow, it=6):
         ids, f, _ = region(ids); v = smooth(s.v[ids], f, it, .5); g = grow(s.v[ids]) if callable(grow) else np.full(len(ids), grow); return v + normals(v, f) * g[:, None], f
     def kameez(s, colour, loose=.03, hem=None, sleeve=.02, tag=''):
-        tg = verts('helper-tights'); hip = s.y('thigh_l'); knee = s.y('calf_l'); hem = hem if hem is not None else knee + .02; top = s.y('clavicle_l') + .055
+        tg = verts('helper-tights'); hip = s.y('thigh_l'); knee = s.y('calf_l'); hem = hem if hem is not None else knee + .02; top = s.y('neck_01') + .012
         wrist = min(s.y('hand_l'), s.y('hand_r'))
         ids = [i for i in tg if (s.v[i][1] > hip - .02 and s.v[i][1] < top) or abs(s.v[i][0]) > .26]; ids = [i for i in ids if np.dot(s.v[i] - s.j['hand_l' if s.v[i][0] > 0 else 'hand_r'], s.j['hand_l' if s.v[i][0] > 0 else 'hand_r'] - s.j['lowerarm_l' if s.v[i][0] > 0 else 'lowerarm_r']) < -.0 or abs(s.v[i][0]) < .26]
-        grow = lambda v: np.where(np.abs(v[:, 0]) > .24, loose * .85, loose * np.clip((top + .01 - v[:, 1]) / .12, .3, 1)); a = s.shell(np.array(ids), grow)
+        sx = abs(s.j['upperarm_l'][0]); wx = abs(s.j['hand_l'][0]); grow = lambda v: np.where(np.abs(v[:, 0]) > sx, .011 + loose * .62 * np.clip((np.abs(v[:, 0]) - sx) / (wx - sx), 0, 1) ** .7, np.minimum(loose, .009 + loose * .9 * np.clip((s.y('spine_03') + .06 - v[:, 1]) / .16, 0, 1))); a = s.shell(np.array(ids), grow)
         # skirt: ellipse rings from the waist, flaring to the hem
         b = s.v[verts('body')]; waist = s.y('spine_01') + .02; v, f = [], []; n = 36; ys = np.linspace(waist, hem, 16)
         for k, yy in enumerate(ys):
@@ -247,24 +254,27 @@ class Person:
         def post(v, f):
             nn = normals(v, f); d = np.clip((waist + .12 - v[:, 1]) / .3, 0, 1); d[np.abs(v[:, 0]) > .3] = 0
             ang = np.arctan2(v[:, 2], v[:, 0]); r = np.sin(ang * 11 + np.sin(v[:, 1] * 7) * .8 + s.c.get('seed', 0)) * .5 + np.sin(ang * 5 + 1.3 + s.c.get('seed', 0)) * .5
-            v = v + nn * (r * .012 * d)[:, None]; arm = (np.abs(v[:, 0]) > .22)[:, None]; return v + nn * (fold(v, .016, 14, 26, s.c.get('seed', 0)) * arm + fold(v, .012, 9, 9, 3 + s.c.get('seed', 0)) * (1 - arm))
-        p = s.cloth('kameez', [a, sk], colour, .0135, 5, 6800, tag, post)
+            v = v + nn * (r * .012 * d)[:, None]; arm = (np.abs(v[:, 0]) > .22)[:, None]; return v + nn * (fold(v, .011, 16, 30, s.c.get('seed', 0)) * arm + fold(v, .008, 9, 9, 3 + s.c.get('seed', 0)) * (1 - arm))
+        p = s.cloth('kameez', [a, sk], colour, .0125, 5, 7200, tag, post); s.kv, s.kf = p['v'].copy(), p['f']
+        nk = s.j['neck_01']; bb = s.v[verts('body')]; q = bb[np.abs(bb[:, 1] - nk[1] - .02) < .012]; q = q[np.abs(q[:, 0]) < .1]; rx = np.abs(q[:, 0]).max() + .009; z0, z1 = q[:, 2].min(), q[:, 2].max(); C = np.array(HEX(colour)); ps = []
+        for h, g in ((-.016, .011), (-.006, .006)): ps.append((tube([[math.cos(t) * (rx + g), nk[1] + .012 + h - .016 * math.sin(t), (z0 + z1) / 2 + math.sin(t) * ((z1 - z0) / 2 + .009 + g)] for t in np.linspace(0, 2 * math.pi, 28, False)], .0085, 7, .62), list(C * .93)))
+        s.gear('collar', ps); c = s.parts[-1]; c['mat'] = 'cloth'; w = np.zeros((len(c['v']), len(BONES))); w[:, BONES.index('spine_03')] = .6; w[:, BONES.index('neck_01')] = .4; c['w'] = w
         # below the waist the skirt swings between hips and thighs
         for i, q in enumerate(p['v']):
             if q[1] < hip + .02 and abs(q[0]) < .33:
                 t = min(1, (hip + .02 - q[1]) / .2) * .78; side = .5 + max(-.5, min(.5, q[0] / .16)); w = np.zeros(len(BONES)); w[BONES.index('pelvis')] = 1 - t; w[BONES.index('thigh_l')] = t * side; w[BONES.index('thigh_r')] = t * (1 - side); p['w'][i] = w
         return p
-    def trousers(s, colour, loose=.034, cuff=.1, tag=''):
+    def trousers(s, colour, loose=.03, cuff=.065, tag=''):
         tg = verts('helper-tights'); ids = np.array([i for i in tg if cuff < s.v[i][1] < s.y('pelvis') + .06 and abs(s.v[i][0]) < .33]); knee = s.y('calf_l')
-        grow = lambda v: loose * np.where(v[:, 1] < cuff + .06, .45, 1.0) * np.where(np.abs(v[:, 0]) < .05, .5, 1)
-        def post(v, f): nn = normals(v, f); return v + nn * (fold(v, .02, 9, 20, 5 + s.c.get('seed', 0)) + fold(v, .012, 20, 34, 2))
+        grow = lambda v: loose * np.where(v[:, 1] < cuff + .06, .6, 1.0) * np.where(np.abs(v[:, 0]) < .05, .5, 1) * np.clip((knee + .2 - v[:, 1]) / .2, .28, 1)
+        def post(v, f): nn = normals(v, f); k = np.clip((knee + .16 - v[:, 1]) / .16, .1, 1)[:, None]; return v + nn * (fold(v, .016, 9, 20, 5 + s.c.get('seed', 0)) + fold(v, .01, 20, 34, 2)) * k
         return s.cloth('trousers', [s.shell(ids, grow)], colour, .0135, 4, 3600, tag, post)
     def boots(s, colour, height=.2, sole=0x1b1713, tag='', grow=.011):
         b = verts('body'); out = []
         for sd in 'lr':
-            ids = np.array([i for i in b if s.v[i][1] < height + .012 and (s.v[i][0] > 0) == (s.j['foot_' + sd][0] > 0)]); ids_, f, _ = region(ids); v = smooth(s.v[ids_], f, 3); out.append((v + normals(v, f) * np.where(v[:, 1] < .1, grow, grow * 1.25)[:, None], f))
-        def post(v, f): v = v.copy(); lo = v[:, 1] < .022; v[lo, 1] = 0; return v
-        p = s.cloth('boots', out, colour, .0095, 3, 2600, tag, post, src=b); p['mat'] = 'gear'; p['col'][p['v'][:, 1] < .024, :3] = HEX(sole); return p
+            ids = np.array([i for i in b if s.v[i][1] < max(height, .17) and (s.v[i][0] > 0) == (s.j['foot_' + sd][0] > 0)]); ids_, f, _ = region(ids); v = smooth(s.v[ids_], f, 3); out.append((v + normals(v, f) * np.where(v[:, 1] < .1, grow, grow * 1.25)[:, None], f))
+        def post(v, f): v = v.copy(); lo = v[:, 1] < .02; v[lo, 1] = .002; return v
+        p = s.cloth('boots', out, colour, .0095, 3, 2600, tag, post, src=b); p['mat'] = 'boot'; return p
     def torso(s, y0, y1, wide, grow, it=8):
         b = verts('helper-tights'); return s.shell(np.array([i for i in b if y0 < s.v[i][1] < y1 and abs(s.v[i][0]) < wide]), grow, it)
     def surface(s, v, f):
@@ -290,7 +300,7 @@ class Person:
     def chest_rig(s, colour=0x5f5636, tag='rig'):
         lo, hi = s.y('spine_02') - .01, s.y('spine_03') + .06; v, f = s.torso(lo, hi, .22, .042, 10); v, f = remesh([(v, f)], .014, 5, 1500); hit = s.surface(v, f); C = HEX(colour); D2 = [x * .8 for x in C]; ps = [((v, f), C)]
         for i in range(-2, 3):
-            p, n = hit(i * .062, (lo + hi) / 2 - .02); ry = math.atan2(n[0], n[2]); q = p + np.array([math.sin(ry), 0, math.cos(ry)]) * .014; ps.append((bevel_box(q, (.056, .17, .04), (0, ry, .0), .009), D2)); ps.append((bevel_box(q + [0, .065, 0], (.058, .05, .047), (0, ry, 0), .006), C)); ps.append((bevel_box(q + [0, .045, .024], (.012, .02, .006), (0, ry, 0), .002), HEX(0x8a7a50)))
+            p, n = hit(i * .062, (lo + hi) / 2 - .02); ry = i * .24; q = p + np.array([math.sin(ry), 0, math.cos(ry)]) * .014; ps.append((bevel_box(q, (.056, .17, .04), (0, ry, .0), .009), D2)); ps.append((bevel_box(q + [0, .065, 0], (.058, .05, .047), (0, ry, 0), .006), C)); ps.append((bevel_box(q + [0, .045, .024], (.012, .02, .006), (0, ry, 0), .002), HEX(0x8a7a50)))
         sh = s.v[verts('helper-tights')]
         for sx in (-1, 1):
             path = []; yt = s.y('clavicle_l') + .03
@@ -310,7 +320,7 @@ class Person:
         o = mesh_obj(v, f); apply(o, 'SOLIDIFY', thickness=.011, offset=-1); sh = arrays(o); front = cz + rz; ps = [(sh, C)]
         ps += [(bevel_box((0, cy + .088, front - .004), (.052, .05, .022), (-.35, 0, 0), .005), K), (bevel_box((0, cy + .062, front + .008), (.034, .024, .02), (0, 0, 0), .004), K)]
         for sx in (-1, 1): ps.append((bevel_box((sx * (rx + .002), cy + .058, cz - .005), (.014, .026, .13), (0, 0, sx * .16), .004), K)); ps.append((bevel_box((sx * rx * .99, cy + .004, cz + .012), (.03, .075, .062), (0, 0, 0), .014, 3), HEX(0x4b4a3a)))
-        ps.append((bevel_box((0, cy + .1, cz - rz + .004), (.07, .055, .03), (.3, 0, 0), .006), [x * .8 for x in C]))
+        ps.append((bevel_box((0, cy + .045, cz - rz + .002), (.07, .055, .026), (.12, 0, 0), .006), [x * .8 for x in C]))
         jaw = s.v[verts('joint-mouth')].mean(0); pth = []
         for t in np.linspace(0, math.pi, 13): pth.append([math.cos(t) * (rx - .014 - .02 * math.sin(t)), cy + .0 - math.sin(t) ** .7 * (cy - jaw[1] + .062), cz + .03 + math.sin(t) * .035])
         tv, tf = tube(pth, .0035, 6, 2.4, (0, 0, 1)); ps.append(((tv, [q for q in tf if max(q) - min(q) < 20]), K)); s.gear('helmet', ps, 'head', tag)
@@ -339,10 +349,10 @@ class Person:
         if badge: ps.append((bevel_box((0, c[1] + .045, c[2] + r[2] * .97), (.028, .03, .008), (-.25, 0, 0), .003), HEX(badge)))
         s.gear('cap', ps, 'head', tag)
     def turban(s, colour, tag='hat', tail=True):
-        _, _, c, r = s.crown(.012, .03); C = np.array(HEX(colour)); ps = [(s.dome(c, r), list(C * .8))]; seed = s.c.get('seed', 0)
+        _, _, c, r = s.crown(.012, .02); C = np.array(HEX(colour)); ps = [(s.dome(c, r), list(C * .8))]; seed = s.c.get('seed', 0)
         for k in range(9):
             t = .52 * math.sin(k * 2.1 + seed); u = .3 * math.cos(k * 1.7 + seed); h = .008 + .0085 * k; rad = .0215 - .0006 * k; q = 1.03 + .05 * math.sin(k * .9) - .03 * max(0, k - 4); path = []
-            for a in np.linspace(0, 2 * math.pi, 40, False): path.append([math.cos(a) * r[0] * q, c[1] + h + .034 * (t * math.cos(a) + u * math.sin(a)) + .003 * math.sin(a * 5 + k), c[2] + math.sin(a) * r[2] * q])
+            for a in np.linspace(0, 2 * math.pi, 40, False): path.append([math.cos(a) * r[0] * q * (1 - .012 * k), c[1] + h + .034 * (t * math.cos(a) + u * math.sin(a)) + .003 * math.sin(a * 5 + k), c[2] + math.sin(a) * r[2] * q * (1 - .012 * k)])
             ps.append((tube(path, rad, 9, .72), list(C * (.9 + .16 * math.sin(k * 2.7)))))
         if tail:
             pth = [[-.03 + .02 * math.sin(t * 3), c[1] + .03 - t * .34, c[2] - r[2] * (1.12 - .25 * t * t) ] for t in np.linspace(0, 1, 12)]; v, f = tube(pth, .008, 8, 4.2, (0, 0, 1)); ps.append(((v, [q for q in f if max(q) - min(q) < 30]), list(C * .92)))
@@ -371,8 +381,21 @@ class Person:
         o = mesh_obj(v, f); apply(o, 'SUBSURF', levels=2, render_levels=2); v, f = arrays(o); dv, df = parts[0]; allv = np.concatenate([v, dv]); allf = f + [[x + len(v) for x in p] for p in df]
         face_y0, face_y1 = eye[1] - .112, eye[1] + .055; fc = np.array([0, (face_y0 + face_y1) / 2]); 
         keep = [p for p in allf if not (allv[p][:, 2].mean() > c[2] + .012 and (allv[p][:, 0].mean() / .066) ** 2 + ((allv[p][:, 1].mean() - fc[1]) / ((face_y1 - face_y0) / 2)) ** 2 < 1)]
-        o = mesh_obj(allv, keep); apply(o, 'WELD', merge_threshold=.004); apply(o, 'SMOOTH', factor=.5, iterations=6); apply(o, 'SOLIDIFY', thickness=.007, offset=1); v, f = arrays(o); nn = normals(v, f); d = np.clip((eye[1] - .05 - v[:, 1]) / .12, .25, 1)[:, None]; ang = np.arctan2(v[:, 2] - n[2], v[:, 0])
+        o = mesh_obj(allv, keep); apply(o, 'WELD', merge_threshold=.004); apply(o, 'SMOOTH', factor=.5, iterations=6); v, f = arrays(o); nn = normals(v, f); d = np.clip((eye[1] - .05 - v[:, 1]) / .12, .25, 1)[:, None]; ang = np.arctan2(v[:, 2] - n[2], v[:, 0])
         v = v + nn * (np.sin(ang * 9 + v[:, 1] * 24)[:, None] * .006 + fold(v, .012, 16, 16, 1)) * d; w = skin_to(v, np.concatenate([s.v[verts('body')], s.v[verts('helper-tights')]]), np.concatenate([W[verts('body')], W[verts('helper-tights')]]), 12)
+        bv = BVHTree.FromPolygons([tuple(x) for x in s.kv], s.kf)
+        for i, p in enumerate(v):
+            if p[1] < n[1] + .02:
+                a0 = np.array([0, p[1], n[2]]); d = p - a0; L = np.linalg.norm(d); d /= L; h = bv.ray_cast(Vector(a0 + d * (L + .075)), Vector(-d))
+                if h[0] is not None: v[i] = a0 + d * max(L, min(L + .06, np.linalg.norm(np.array(h[0]) - a0) + .016))
+        sb = BVHTree.FromPolygons([tuple(x) for x in v], f)
+        for part in s.parts:  # nothing hides under the scarf, so nothing can poke through it
+            if part['name'] not in ('kameez', 'collar'): continue
+            keep = []
+            for q in part['f']:
+                c0 = part['v'][q].mean(0); a0 = np.array([0, c0[1], n[2]]); d = c0 - a0; d /= np.linalg.norm(d) + 1e-9; h = sb.ray_cast(Vector(c0 - d * .02), Vector(d), .12)
+                if h[0] is None or c0[1] < s.y('clavicle_l') - .19: keep.append(q)
+            part['f'] = keep
         up = v[:, 1] > n[1] + .1; w[up] = 0; w[up, BONES.index('head')] = 1; col = np.ones((len(v), 4)); col[:, :3] = C; s.add('headscarf', 'cloth', v, f, w, col=col)
     def waistcoat(s, colour, tag='waistcoat'):
         lo, hi = s.y('pelvis') + .02, s.y('clavicle_l') + .035; v, f = s.torso(lo, hi, .185, .046, 10); keep = [p for p in f if not (v[p][:, 2].mean() > .02 and abs(v[p][:, 0].mean()) < .028 + .05 * max(0, (v[p][:, 1].mean() - hi + .16) / .16))]
@@ -382,22 +405,22 @@ class Person:
 # ------------------------------------------------------------------ the cast
 def F_(**k): return k
 def soldier(s):
-    s.skin(.05, s.y('neck_01') - .03); s.eyes(); s.suit('male_casualsuit01', grow=.007); s.boots(0x9b8258, .2)
+    s.skin(.05, s.y('neck_01') - .03, 0x9a8a68); s.eyes(); s.suit('male_casualsuit01', grow=.007); s.boots(0x9b8258, .2)
 def local(kz, tr, loose=.03, neck=0):
     def go(s): s.skin(.04, s.y('neck_01') - .035); s.eyes(); s.kameez(kz, loose); s.trousers(tr); s.boots(0x3a2a1c, .085, grow=.008)
     return go
 CAST = {
  'rusk': (F_(muscle=.72, height=.12, asian=.05, gloves=1, brow='eyebrow004', face={'chin/chin-width-incr': .35, 'chin/chin-prominent-incr': .3, 'nose/nose-hump-incr': .25, 'head/head-rectangular': .3, '*cheek/?-cheek-bones-incr': .4}), lambda s: (soldier(s), s.plate_carrier(), s.helmet(), s.hair('short04', 'hair'))),
  'ortega': (F_(muscle=.62, height=-.12, asian=.4, seed=2, brow='eyebrow002', face={'nose/nose-width2-incr': .4, 'head/head-round': .4, 'mouth/mouth-lowerlip-volume-incr': .5}), lambda s: (soldier(s), s.plate_carrier(), s.hair('short02'))),
- 'rahim': (F_(muscle=.62, height=.05, asian=.3, age=.32, seed=3, brow='eyebrow006', face={'nose/nose-hump-incr': .7, 'nose/nose-scale-vert-incr': .35, 'head/head-oval': .4}), lambda s: (s.skin(.05, s.y('neck_01') - .03), s.eyes(), s.suit('male_casualsuit01', grow=.007), s.boots(0x1f1a15, .2), s.beard(.007), s.hair('short04'), s.cap(0x4b5638, badge=0xb99a48), s.chest_rig(0x4a5236))),
- 'kamrani': (F_(muscle=.55, height=.18, asian=.12, age=.18, seed=4, brow='eyebrow007', face={'nose/nose-hump-incr': .45, 'nose/nose-scale-depth-incr': .3, 'head/head-triangular': .3, 'chin/chin-cleft-incr': .4}), lambda s: (s.skin(.05, s.y('neck_01') - .03), s.eyes(), s.suit('male_casualsuit01', grow=.007), s.boots(0x15120f, .2), s.beard(.003), s.hair('short04'), s.cap(0x5c5f45, badge=0xc9a54a, tall=1.12))),
- 'voss': (F_(muscle=.45, weight=.72, height=.1, asian=.0, age=.42, seed=5, brow='eyebrow003', face={'head/head-square': .5, 'nose/nose-volume-incr': .5, 'head/head-fat-incr': .5, 'chin/chin-width-incr': .5}), lambda s: (s.skin(.27, s.y('neck_01') - .05), s.eyes(), s.suit('male_casualsuit06', grow=.005), s.boots(0x6b4a30, .1), s.beard(.003, 0x4a3b2c), s.hair('short02'), s.cap(0x2f3b4a), s.goggles())),
- 'qasem': (F_(muscle=.4, weight=.86, height=-.05, asian=.25, age=.75, seed=6, brow='eyebrow008', face={'nose/nose-hump-incr': .6, 'nose/nose-volume-incr': .6, 'head/head-fat-incr': .7, '*eyes/?-eye-bag-incr': .6}), lambda s: (local(0xd9d0bd, 0xd2c8b4)(s), s.beard(.03, 0x5c5650), s.waistcoat(0x2b2520), s.turban(0x23262b))),
- 'zalmay': (F_(muscle=.98, weight=.62, height=.55, asian=.3, age=.12, seed=7, brow='eyebrow008', face={'nose/nose-hump-incr': .3, 'nose/nose-width1-incr': .7, 'chin/chin-width-incr': .7, 'head/head-square': .5}), lambda s: (local(0x3d4148, 0x35383e, .026)(s), s.beard(.02), s.hair('short01'), s.chest_rig(0x3c3a2c))),
+ 'rahim': (F_(muscle=.62, height=.05, asian=.3, age=.32, seed=3, brow='eyebrow006', face={'nose/nose-hump-incr': .7, 'nose/nose-scale-vert-incr': .35, 'head/head-oval': .4}), lambda s: (s.skin(.05, s.y('neck_01') - .03, 0x4a4f38), s.eyes(), s.suit('male_casualsuit01', grow=.007), s.boots(0x1f1a15, .2), s.beard(.007), s.hair('short04'), s.cap(0x4b5638, badge=0xb99a48), s.chest_rig(0x4a5236))),
+ 'kamrani': (F_(muscle=.55, height=.18, asian=.12, age=.18, seed=4, brow='eyebrow007', face={'nose/nose-hump-incr': .45, 'nose/nose-scale-depth-incr': .3, 'head/head-triangular': .3, 'chin/chin-cleft-incr': .4}), lambda s: (s.skin(.05, s.y('neck_01') - .03, 0x4a4f38), s.eyes(), s.suit('male_casualsuit01', grow=.007), s.boots(0x15120f, .2), s.beard(.003), s.hair('short04'), s.cap(0x5c5f45, badge=0xc9a54a, tall=1.12))),
+ 'voss': (F_(muscle=.45, weight=.72, height=.1, asian=.0, age=.42, seed=5, brow='eyebrow003', face={'head/head-square': .5, 'nose/nose-volume-incr': .5, 'head/head-fat-incr': .5, 'chin/chin-width-incr': .5}), lambda s: (s.skin(.27, s.y('neck_01') - .05), s.eyes(), s.suit('male_casualsuit06', grow=.005), s.boots(0x6b4a30, .1), s.beard(.004, 0x4a3b2c), s.hair('short04'), s.cap(0x2f3b4a), s.goggles())),
+ 'qasem': (F_(muscle=.4, weight=.86, height=-.05, asian=.25, age=.75, seed=6, brow='eyebrow008', face={'nose/nose-hump-incr': .6, 'nose/nose-volume-incr': .6, 'head/head-fat-incr': .7, '*eyes/?-eye-bag-incr': .6}), lambda s: (local(0xd9d0bd, 0xd2c8b4)(s), s.beard(.03, 0x5c5650), s.waistcoat(0x2b2520), s.hair('short04'), s.turban(0x23262b))),
+ 'zalmay': (F_(muscle=.98, weight=.62, height=.26, asian=.3, age=.12, seed=7, brow='eyebrow008', face={'nose/nose-hump-incr': .3, 'nose/nose-width1-incr': .7, 'chin/chin-width-incr': .7, 'head/head-square': .5}), lambda s: (local(0x3d4148, 0x35383e, .026)(s), s.beard(.02), s.hair('short01'), s.chest_rig(0x3c3a2c))),
  'yusuf': (F_(muscle=.4, weight=.36, height=.0, asian=.35, seed=8, brow='eyebrow002', face={'head/head-oval': .5, '*eyes/?-eye-scale-incr': .3}), lambda s: (local(0x8d8a76, 0x86836f)(s), s.beard(.004), s.hair('short01'), s.scarf(0x8a4a34))),
  'mirwais': (F_(muscle=.35, weight=.34, height=.05, asian=.3, seed=9, brow='eyebrow001', face={'head/head-triangular': .5, 'nose/nose-scale-vert-incr': .4}), lambda s: (local(0xc8d0d4, 0xc2cace)(s), s.beard(.002), s.hair('short02'), s.waistcoat(0x4a4f58))),
- 'guard1': (F_(muscle=.6, height=.1, asian=.3, seed=10, brow='eyebrow006', face={'nose/nose-hump-incr': .5, 'head/head-rectangular': .5}), lambda s: (local(0x9c8a68, 0x94825f)(s), s.beard(.02), s.turban(0x3a3f45), s.chest_rig(), s.waistcoat(0x5b4a36))),
- 'guard2': (F_(muscle=.55, height=-.1, asian=.45, age=.1, seed=11, brow='eyebrow007', face={'nose/nose-width2-incr': .4, 'head/head-round': .4}), lambda s: (local(0x8a8f84, 0x82877c)(s), s.beard(.012), s.pakol(0x6b563c), s.scarf(0x5a5d4c), s.chest_rig(0x4d4a33))),
+ 'guard1': (F_(muscle=.6, height=.1, asian=.3, seed=10, brow='eyebrow006', face={'nose/nose-hump-incr': .5, 'head/head-rectangular': .5}), lambda s: (local(0x9c8a68, 0x94825f)(s), s.beard(.02), s.hair('short04'), s.turban(0x3a3f45), s.chest_rig(), s.waistcoat(0x5b4a36))),
+ 'guard2': (F_(muscle=.55, height=-.1, asian=.45, age=.1, seed=11, brow='eyebrow007', face={'nose/nose-width2-incr': .4, 'head/head-round': .4}), lambda s: (local(0x8a8f84, 0x82877c)(s), s.beard(.012), s.hair('short04'), s.pakol(0x6b563c), s.scarf(0x5a5d4c), s.chest_rig(0x4d4a33))),
  'elder': (F_(muscle=.35, weight=.45, height=-.12, asian=.3, age=.95, seed=12, brow='eyebrow005', face={'nose/nose-hump-incr': .6}), lambda s: (local(0xcfc6b2, 0xc8bfab)(s), s.beard(.036, 0xb9b2a6), s.turban(0xd8d0c0), s.waistcoat(0x4d4238))),
  'farzana': (F_(sex='female', muscle=.42, weight=.55, height=.0, asian=.25, age=.55, seed=13, brow='eyebrow009', face={'nose/nose-hump-incr': .3}), lambda s: (s.skin(.03, s.y('neck_01') - .03), s.eyes(), s.kameez(0x39465c, .032, hem=s.y('foot_l') + .1), s.trousers(0x2f3a4d), s.boots(0x1d1815, .08, grow=.007), s.headscarf(0x8a7f9a))),
  'nadia': (F_(sex='female', muscle=.52, weight=.42, height=.12, asian=.15, age=.12, ideal=.8, seed=14, brow='eyebrow009', face={'nose/nose-hump-incr': .15, '*cheek/?-cheek-bones-incr': .4, 'mouth/mouth-lowerlip-volume-incr': .3}), lambda s: (s.skin(.05, s.y('neck_01') - .035), s.eyes(), s.kameez(0x53634f, .02, hem=s.y('calf_l') + .16), s.trousers(0x2d3645, .014), s.boots(0x5a3c28, .14), s.hair('long01'), s.scarf(0xb4622f))),
@@ -433,7 +456,8 @@ def textures():
     S = {'skin_m': 'young_caucasian_male/textures/young_lightskinned_male_diffuse.png', 'skin_m2': 'young_caucasian_male/textures/young_lightskinned_male_diffuse2.png', 'skin_mm': 'middleage_caucasian_male/textures/middleage_lightskinned_male_diffuse.png', 'skin_mo': 'old_caucasian_male/textures/old_lightskinned_male_diffuse.png', 'skin_f': 'young_caucasian_female/textures/young_lightskinned_female_diffuse.png', 'skin_fm': 'middleage_caucasian_female/textures/middleage_lightskinned_female_diffuse.png'}
     for k, p in S.items(): Image.open(os.path.join(sk, p)).convert('RGB').resize((1024, 1024), Image.LANCZOS).filter(ImageFilter.UnsharpMask(2, 60, 2)).save(os.path.join(OUT, k + '.webp'), quality=80)
     for n in ('male_casualsuit01', 'male_casualsuit06'):
-        t = os.path.join(A, 'proxies/clothes', n, 'textures', n); im = Image.open(t + '_diffuse.png').convert('L'); ao = Image.open(t + '_ao.png').convert('L').resize(im.size); a = np.asarray(im, float); 
+        t = os.path.join(A, 'proxies/clothes', n, 'textures', n); im = Image.open(t + '_diffuse.png').convert('L'); ao = Image.open(t + '_ao.png').convert('L').resize(im.size); a = np.array(im, float)
+        if n.endswith('06'): a[:int(im.size[1] * .385)] = 207; im = Image.fromarray(a.astype('u1'))  # the stock T-shirt has a printed logo
         blur = np.asarray(im.filter(ImageFilter.GaussianBlur(24)), float); d = np.clip(.5 + (a - blur) / 120, 0, 1) * (np.asarray(ao, float) / 255)
         Image.fromarray((d * 255).astype('u1')).convert('RGB').save(os.path.join(OUT, n + '.webp'), quality=82); Image.open(t + '_normal.png').convert('RGB').save(os.path.join(OUT, n + '_n.webp'), quality=82)
     for n in ('short01', 'short02', 'short04', 'long01'): Image.open(os.path.join(A, f'proxies/hair/{n}/textures/{n}_diffuse.png')).convert('RGBA').save(os.path.join(OUT, f'hair_{n}.webp'), quality=80)

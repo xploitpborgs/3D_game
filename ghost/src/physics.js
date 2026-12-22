@@ -103,7 +103,7 @@ export function path(ax, az, bx, bz, limit = 9000) {
   const push = (it) => { heap.push(it); let i = heap.length - 1; while (i) { const q = (i - 1) >> 1; if (heap[q][0] <= heap[i][0]) break; [heap[q], heap[i]] = [heap[i], heap[q]]; i = q; } };
   const pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { let c = i * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[i], heap[c]] = [heap[c], heap[i]]; i = c; } } return t; };
   while (heap.length && n++ < limit) {
-    const c = pop()[1]; if (c === e) break; const i = c % W, j = (c / W) | 0;
+    const [fc, c] = pop(); if (c === e) break; if (fc > g[c] + h(c) + 1e-3) continue; const i = c % W, j = (c / W) | 0;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
       if (!di && !dj) continue; const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= W || b >= H) continue; const k = b * W + a;
       if (block[k] || (di && dj && (block[j * W + a] || block[b * W + i]))) continue;

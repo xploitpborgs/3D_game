@@ -6,7 +6,7 @@ export const X0 = -160, X1 = 132, Z0 = -112, Z1 = 112; // playable, and the path
 export const WALL_X = -92, BREACH_Z = 14;              // the border
 
 export const P = {
-  spawn: { x: 103, z: -83 }, convoy: { x: 92, z: -76 }, checkpoint: { x: 47, z: -36 }, town: { x: 0, z: 0 },
+  spawn: { x: 107.3, z: -78.6 }, convoy: { x: 92, z: -76 }, checkpoint: { x: 47, z: -36 }, town: { x: 0, z: 0 },
   rahim: { x: 27, z: 6.6 }, farzana: { x: -26, z: 23.4 }, voss: { x: -9, z: -6.2 }, nadia: { x: 7, z: 15.5 },
   kamrani: { x: -121, z: 9 }, gate: { x: 72, z: 45 }, depot: { x: 76, z: 67 }, office: { x: 90, z: 78 }, hole: { x: 100, z: 60 },
 };
