@@ -9,6 +9,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { voiceKey } from '../ghost/src/voicekey.js';
+import { FIGHTS } from '../ghost/src/fights.js';
+import { OPENING, LATER, ENDS1, ENDS2 } from '../ghost/src/cards.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'ghost'), dir = path.join(root, 'assets/voices'), at = (f) => path.join(dir, f);
 const URL_ = (process.env.VOICE_STUDIO ?? 'http://127.0.0.1:3900').replace(/\/+(mcp\/*)?$/, ''), KEY = process.env.VOICE_STUDIO_KEY;
@@ -20,13 +22,17 @@ function ways(s) {
   if (d) return [s.slice(0, i)]; const cuts = [Math.max(i, colon), ...bars, j], arms = cuts.slice(0, -1).map((c, k) => s.slice(c + 1, cuts[k + 1])); if (colon >= 0 && arms.length === 1) arms.push('');
   return arms.flatMap((a) => ways(s.slice(0, i) + a + s.slice(j + 1)));
 }
-/** All spoken lines, in the order of the script: { who, text, key, mood }. */
+/** All spoken lines, in the order of the script: { who, text, key, mood, file }. What nobody says is read by the NARRATOR. */
 export function spokenLines() {
-  const out = new Map(), add = (who, text, mood) => { const t = text.replace(/\s+/g, ' ').trim(), key = voiceKey(who, t); if (/[a-z]/i.test(t) && !out.has(key)) out.set(key, { who, text: t, key, mood }); };
+  const out = new Map(), add = (who, text, mood, file) => { const t = text.replace(/\s+/g, ' ').trim(), key = voiceKey(who, t); if (/[a-z]/i.test(t) && !out.has(key)) out.set(key, { who, text: t, key, mood, file }); };
+  for (const t of [OPENING, 'You were killed.', 'The roof came down.', 'You shot a civilian.', 'It ended at the convoy.', 'Zalmay was stronger.', ...Object.values(ENDS1).flat()]) add('NARRATOR', t);
   for (const f of fs.readdirSync(path.join(root, 'story')).filter((q) => q.endsWith('.ink')).sort()) for (const raw of fs.readFileSync(path.join(root, 'story', f), 'utf8').split('\n')) {
-    const line = raw.replace(/\/\/.*$/, '').replace(/^\s*(?:[-*+]\s*)*(?:"\w+"|else)?\s*:?\s*/, '').replace(/^\((\w+)\)\s*/, ''); if (!/[A-Z]{3,}: /.test(line)) continue;
-    for (const w of ways(line)) { const m = w.split('#')[0].trim().match(/^([A-Z][A-Z ]+): (.+)$/); if (m) add(m[1], m[2], w.match(/# mood: (\w+)/)?.[1]); }
+    const pick = raw.match(/^\s*[*+] .*\["([^"\]]+)"\]/); if (pick) add('RUSK', pick[1]); // an answer in quotes is said as you choose it
+    const line = raw.replace(/\/\/.*$/, '').replace(/^\s*(?:[-*+]\s*)*(?:"\w+"|else)?\s*:?\s*/, '').replace(/^\((\w+)\)\s*/, ''); if (/^(\/\/|~|=|VAR |LIST |INCLUDE|EXTERNAL|->|#|\}|[*+])/.test(line.trim())) continue;
+    for (const w of ways(line)) { const m = w.split('#')[0].trim().match(/^([A-Z][A-Z ]+): (.+)$/); if (m) add(m[1], m[2], w.match(/# mood: (\w+)/)?.[1]); else { const t = w.split('#')[0].split('->')[0].trim(); if (/^["“A-Z0-9].*[.!?…:”"]$/.test(t) && !/[{}=]|\w\(\)/.test(t)) add('NARRATOR', t, undefined, f.includes('-2') ? 'narrator-2' : undefined); } }
   }
+  for (const t of [...Object.values(LATER), ...Object.values(ENDS2).flat(), 'Cole tidied you up.', 'Cole took the boy. Nobody will ever count to fifteen.']) add('NARRATOR', t, undefined, 'narrator-2');
+  for (const beats of Object.values(FIGHTS)) for (const b of beats) if (b.say) add(b.say[0], b.say[1], 'rage');
   const say = fs.readFileSync(path.join(root, 'src/ai.js'), 'utf8').match(/const SAY = \{(.*?)\};/s)?.[1] ?? ''; for (const m of say.matchAll(/'((?:[^'\\]|\\.)*)'|"([^"]*)"/g)) add('GUNMAN', m[1] ?? m[2]);
   return [...out.values()];
 }

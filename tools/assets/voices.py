@@ -1,6 +1,6 @@
 """Speaks every line of Ghost Company with Kokoro, an open speech model whose voices belong to no real person in the game.
 
-  python tools/assets/voices.py LINES.json KOKORO.onnx VOICES_FOLDER ghost/assets/voices [--try | WHO,WHO]
+  python tools/assets/voices.py LINES.json KOKORO.onnx VOICES_FOLDER ghost/assets/voices [--try | --add | WHO,WHO]
 
 LINES.json comes from tools/assets/phonemes.mjs. Kokoro-82M is Apache 2.0 (npm: kokoro-q8-shards for the model, kokoro-js for
 the voices). Needs onnxruntime, numpy, faster-whisper and ffmpeg. Each character is a mix of voices set in cast.json.
@@ -28,11 +28,14 @@ def bare(t): t = re.sub(r'(\d),(\d)', r'\1\2', t.lower()).replace("’", "'").re
 HINT = 'Captain Eli Rusk, Colonel Whitaker, Nadia Karim, Rahim, Farzana, Haji Qasem, Zalmay, Mirwais, Idris, Yusuf, Ortega, Dale Voss, Kamrani, Cole, Halvorsen Logistics, R.W.'
 def heard(l, a):
     b = np.interp(np.arange(0, len(a) - 1, 1.5), np.arange(len(a)), a).astype('f4'); t = ' '.join(s.text for s in ear.transcribe(np.pad(b, (4000, 8000)), language='en', beam_size=3, initial_prompt=HINT, condition_on_previous_text=False)[0]).strip(); return difflib.SequenceMatcher(None, ' '.join(bare(l['words'])), ' '.join(bare(t))).ratio(), t
+name = lambda l: l.get('file') or l['voice'].lower().replace(' ', '-')
 if PICK == '--try':
     seen, keep = set(), []
     for l in lines:
         if l['voice'] not in seen and 40 < len(l['text']) < 130: seen.add(l['voice']); keep.append(l)
     lines = keep
+elif PICK == '--add':  # only what has no voice yet; FILES=a,b limits it to some characters
+    have = json.load(open(f'{OUT}/voices.json'))['lines']; only = os.environ.get('FILES'); lines = [l for l in lines if l['key'] not in have and (not only or name(l) in only.split(','))]
 elif PICK: lines = [l for l in lines if l['voice'] in PICK.split(',')]
 index, who = {}, {}; report = []
 for l in lines:
@@ -43,7 +46,7 @@ for l in lines:
         if s >= 0.93: break
     s, t, a, slow, tw = best; report.append([round(s, 2), l['who'], l['voice'], l['text'], t, round(len(a) / R, 2), slow, tw])
     mp3 = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(R), '-ac', '1', '-i', '-', '-map_metadata', '-1', '-c:a', 'libmp3lame', '-b:a', '64k', '-write_id3v2', '0', '-id3v2_version', '0', '-f', 'mp3', '-'], input=a.astype('f4').tobytes(), capture_output=True, check=True).stdout
-    f = l['voice'].lower().replace(' ', '-'); b = who.setdefault(f, bytearray()); index[l['key']] = [f, len(b), len(mp3)]; b += mp3
+    f = name(l); b = who.setdefault(f, bytearray(open(f'{OUT}/{f}.mp3', 'rb').read() if PICK == '--add' and os.path.exists(f'{OUT}/{f}.mp3') else b'')); index[l['key']] = [f, len(b), len(mp3)]; b += mp3
     print(f"{s:.2f} {l['voice']}: {t}", flush=True)
 for f, b in who.items(): open(f'{OUT}/{f}.mp3', 'wb').write(b)
-p = f'{OUT}/voices.json'; old = json.load(open(p))['lines'] if os.path.exists(p) and PICK else {}; old = {k: v for k, v in old.items() if isinstance(v, str) or v[0] not in who}; json.dump({'lines': {**old, **index}}, open(p, 'w'), separators=(',', ':')); json.dump(report, open(os.environ.get('REPORT', f'{OUT}/report.json'), 'w'), indent=0, ensure_ascii=False)
+p = f'{OUT}/voices.json'; old = json.load(open(p))['lines'] if os.path.exists(p) and PICK else {}; old = {k: v for k, v in old.items() if PICK == '--add' or isinstance(v, str) or v[0] not in who}; json.dump({'lines': {**old, **index}}, open(p, 'w'), separators=(',', ':')); json.dump(report, open(os.environ.get('REPORT', f'{OUT}/report.json'), 'w'), indent=0, ensure_ascii=False)

@@ -17,13 +17,15 @@ async function loadAll() {
   for (const [n, b] of got) if (b) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.loop = true; s.loopStart = PAD; s.loopEnd = PAD + LOOPS[n][0]; g.gain.value = 0; s.connect(g).connect(LOOPS[n][1] ? mus : sfx); s.start(at, PAD); loops[n] = g; }
 }
 const L = { x: 0, z: 0, yaw: 0 };
+/** Which lines have a voice, and where. Asked for straight away, so that the very first line is not silent. */
+const list = fetch('assets/voices/voices.json').then((r) => (r.ok ? r.json() : null)).then((v) => { voices = v?.lines ?? null; }).catch(() => {});
 export const audio = {
   start() {
     if (ac) { ac.resume(); return; } const C = globalThis.AudioContext ?? globalThis.webkitAudioContext; if (!C) return; ac = new C(); out = ac.createDynamicsCompressor(); out.threshold.value = -9; out.knee.value = 8; out.ratio.value = 7; out.attack.value = 0.002; out.release.value = 0.16; out.connect(ac.destination);
     sfx = ac.createGain(); mus = ac.createGain(); sfx.connect(out); mus.connect(out); audio.volumes(lvl.sfx, lvl.music);
     noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const ir = ac.createBuffer(2, ac.sampleRate * 1.8, ac.sampleRate); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); for (let i = 0; i < q.length; i++) { const t = i / ac.sampleRate; q[i] = (Math.random() * 2 - 1) * Math.exp(-t * 3.4) * (Math.sin(t * 38) > 0.86 ? 1.6 : 0.5); } } rev = ac.createConvolver(); rev.buffer = ir; const rg = ac.createGain(); rg.gain.value = 0.5; rev.connect(rg).connect(sfx);
-    vox = ac.createGain(); vox.connect(out); audio.volumes(lvl.sfx, lvl.music); loadAll(); setInterval(life, 1000); fetch('assets/voices/voices.json').then((r) => (r.ok ? r.json() : null)).then(async (v) => { voices = v?.lines ?? null; for (const w of new Set(Object.values(voices ?? {}).filter(Array.isArray).map((e) => e[0]))) await reel(w).catch(() => {}); }).catch(() => {});
+    vox = ac.createGain(); vox.connect(out); audio.volumes(lvl.sfx, lvl.music); loadAll(); setInterval(life, 1000); list.then(async () => { for (const w of new Set(Object.values(voices ?? {}).filter(Array.isArray).map((e) => e[0]))) await reel(w).catch(() => {}); });
   },
   volumes(s, m) { lvl = { sfx: s, music: m }; if (ac) { sfx.gain.value = s; mus.gain.value = m * 0.5; if (vox) vox.gain.value = s; } },
   pause(on) { if (ac) on ? ac.suspend() : ac.resume(); },
@@ -35,7 +37,7 @@ export const audio = {
   },
   /** Says a line aloud if there is a recording of it. `ready(seconds)` is called when it starts, or with 0 if there is none. */
   async say(who, text, ready, at) {
-    audio.hush(); const key = voiceKey(who, text), ext = voices?.[key]; if (!ac || !ext) { ready?.(0); return; } const me = said = {};
+    audio.hush(); const me = said = {}; if (!voices) await list; if (said !== me) return; const key = voiceKey(who, text), ext = voices?.[key]; if (!ac || !ext) { said = null; ready?.(0); return; }
     let b = null; try { b = await ac.decodeAudioData(typeof ext === 'string' ? await bytes(`${key}.${ext}`) : (await reel(ext[0])).slice(ext[1], ext[1] + ext[2])); } catch { /* no voice, only the words */ }
     if (said !== me) return; if (!b) { said = null; ready?.(0); return; } const s = ac.createBufferSource(); s.buffer = b; me.s = s; s.onended = () => { if (said === me) said = null; };
     if (['WHITAKER', 'RADIO', 'RUTH'].includes(who)) { const hi = ac.createBiquadFilter(), lo = ac.createBiquadFilter(), g = ac.createGain(); hi.type = 'highpass'; hi.frequency.value = 420; lo.type = 'lowpass'; lo.frequency.value = 2900; g.gain.value = 1.3; s.connect(hi).connect(lo).connect(g).connect(vox); } else s.connect(at ? place(at.x, at.z, 60, vox) : vox);

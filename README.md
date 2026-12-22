@@ -129,7 +129,9 @@ ghost/
 | --- | --- |
 | `ghost/story/episode-1.ink`, `episode-2.ink` | Every line, choice and consequence |
 | `ghost/src/main.js`, `ep2.js` | Mission flow, what the script can trigger, saving, menus |
-| `ghost/src/fight.js` | The prompt fights, beat by beat (`FIGHTS`) |
+| `ghost/src/fights.js` | The prompt fights, beat by beat, and what is said in them |
+| `ghost/src/fight.js` | How a fight plays: blows, holds, reactions, cameras |
+| `ghost/src/cards.js` | The texts that fill the screen: opening, deaths, endings |
 | `ghost/src/people/clearance.js` | Keeps a gun outside the body of whoever holds it |
 | `ghost/src/people/feet.js` | Pins planted feet to the ground; small steps when turning on the spot |
 | `ghost/src/people/face.js` | Expressions (`MOODS`), lip movement, blinking and eye direction. In the script, `# mood: sad` sets the speaker's face and `# react: hurt` the listener's |
@@ -143,7 +145,7 @@ ghost/
 
 ### Voices
 
-Every spoken line has a voice, made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open speech model. `ghost/assets/voices/cast.json` says how each character sounds: a mix of voices, a pitch and a speed. After changing the script or a voice:
+Every line has a voice, the narrator's and the fights' included, made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open speech model. `ghost/assets/voices/cast.json` says how each character sounds: a mix of voices, a pitch and a speed. After changing the script or a voice:
 
 ```
 node tools/assets/phonemes.mjs MISAKI-JS > lines.json
@@ -154,4 +156,4 @@ python tools/assets/voices.py lines.json KOKORO.onnx VOICES ghost/assets/voices 
 
 [Voice Studio](https://github.com/debpalash/VoiceStudio) can record the lines instead: with the app open on your own computer, `npm run voices -- --try` does one line per character and `npm run voices` does them all. The game then uses those.
 
-Credits: [three.js](https://threejs.org) and [inkjs](https://github.com/y-lohse/inkjs) (MIT); bodies, skin, eyebrows and hair from [MakeHuman](http://www.makehumancommunity.org) (CC0); lettering in Anton and Barlow Condensed (SIL Open Font License); skies, surfaces, plants, rocks and street items from [Poly Haven](https://polyhaven.com) (CC0); voices made with Kokoro-82M (Apache 2.0) and pronunciation from [misaki-js](https://www.npmjs.com/package/misaki-js) (Apache 2.0); sound effects built from [SFX Kit by Wyzowl](https://github.com/wyzowl/sfx-kit) (CC0); music, dogs, birds and door creak played with the Fluid R3 soundfont by Frank Wen (MIT); movement recordings from Adobe [Mixamo](https://www.mixamo.com), converted for use in this game (the original files are not included and may not be redistributed on their own); vehicles, buildings, clothing, sound and story made for this project.
+Credits: [three.js](https://threejs.org) and [inkjs](https://github.com/y-lohse/inkjs) (MIT); bodies, skin, eyebrows and hair from [MakeHuman](http://www.makehumancommunity.org) (CC0); lettering in Anton and Barlow Condensed (SIL Open Font License); skies, surfaces, plants, rocks and street items from [Poly Haven](https://polyhaven.com) (CC0); voices made with Kokoro-82M (Apache 2.0) and pronunciation from [misaki-js](https://www.npmjs.com/package/misaki-js) (Apache 2.0); sound effects built from [SFX Kit by Wyzowl](https://github.com/wyzowl/sfx-kit) (CC0); music, dogs, birds and door creak played with the Fluid R3 soundfont by Frank Wen (MIT); movement recordings from Adobe [Mixamo](https://www.mixamo.com), converted for use in this game (the original files are not included and may not be redistributed on their own); karate moves from the [CMU motion capture database](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217; vehicles, buildings, clothing, sound and story made for this project.
