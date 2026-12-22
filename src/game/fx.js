@@ -51,8 +51,31 @@ export function makeFx(scene) {
   disc.position.y = rim.position.y = 1.35; portal.add(disc, rim); portal.visible = pillar.visible = false;
   scene.add(mesh, beams, points, wave, portal, pillar);
 
+  // ---- witchcraft: fire bolts, frost, lightning, cursed ground, and the arc a swung staff leaves behind
+  const glow = (r, g, b, more = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, ...more });
+  const bolts = Array.from({ length: 8 }, () => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 2), glow(4, 1.5, 0.35)); m.visible = false; m.userData.v = new THREE.Vector3(); scene.add(m); return m; });
+  const frost = new THREE.Mesh(wave.geometry, glow(0.5, 1.6, 3)); frost.visible = false; scene.add(frost);
+  const strikes = Array.from({ length: 6 }, () => { const p = []; let x = 0, z = 0; for (let y = 0; y < 15; y++) { const nx = (Math.random() - 0.5) * 0.9, nz = (Math.random() - 0.5) * 0.9, w = 0.055; for (const [ox, oz] of [[w, 0], [0, w]]) p.push(x - ox, y, z - oz, x + ox, y, z + oz, nx + ox, y + 1, nz + oz, x - ox, y, z - oz, nx + ox, y + 1, nz + oz, nx - ox, y + 1, nz - oz); x = nx; z = nz; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); const m = new THREE.Mesh(g, glow(3, 3.4, 6, { side: THREE.DoubleSide })); m.visible = false; m.userData.t = 0; scene.add(m); return m; });
+  const hexGeo = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true).translate(0, 0.5, 0), hexes = Array.from({ length: 12 }, () => {
+    const m = new THREE.Mesh(hexGeo, new THREE.ShaderMaterial({ uniforms: { k: { value: 0 }, uTime: shared.uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `varying vec2 u; uniform float k, uTime; ${glslNoise} void main(){ float n=fbm(vec2(u.x*22.,u.y*3.-uTime*3.)); float a=k<1. ? pow(1.-u.y,3.)*(.35+k*.9) : smoothstep(1.,.1,u.y+n*.6)*(2.-k)*2.6; gl_FragColor=vec4(mix(vec3(.8,.06,1.),vec3(1.8,.5,.12),k<1.?k*.5:.85)*a,1.); }` })); m.visible = false; scene.add(m); return m; });
+  const TN = 16, tp = new Float32Array(TN * 6), tc = new Float32Array(TN * 6), tg = new THREE.BufferGeometry(), ti = []; for (let i = 0; i < TN - 1; i++) ti.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('color', new THREE.BufferAttribute(tc, 3)); tg.setIndex(ti); const trail = new THREE.Mesh(tg, glow(1, 1, 1, { vertexColors: true, side: THREE.DoubleSide })); trail.frustumCulled = false; scene.add(trail); let heat = 0;
+
   const fx = {
-    gems, hearts, spores, portal, mesh, points,
+    gems, hearts, spores, portal, mesh, points, bolts, hexes,
+    fire(p, dir) { const b = bolts.find((m) => !m.visible); if (!b) return; b.position.copy(p); b.userData.v.copy(dir); b.userData.t = 0; b.visible = true; },
+    chill(p) { frost.position.set(p.x, p.y + 0.3, p.z); fx.cold = 0.4; frost.visible = true; }, cold: 0,
+    lightning(x, z) { const s = strikes.find((m) => !m.visible); if (s) { s.position.set(x, heightAt(x, z), z); s.rotation.y = Math.random() * 6; s.userData.t = 0.22; s.visible = true; } },
+    hex(x, z) { const h = hexes.find((m) => !m.visible); if (h) { h.position.set(x, heightAt(x, z) - 0.25, z); h.userData.t = 0; h.userData.hit = false; h.visible = true; } },
+    /** Feed the staff's tip and middle every frame while it swings. */
+    slash(tip, mid, live, color) {
+      heat = Math.max(0, heat + (live ? 0.34 : -0.12)); if (heat > 1) heat = 1; trail.visible = heat > 0; if (!trail.visible) { fx.fresh = true; return; }
+      if (fx.fresh) { for (let i = 0; i < TN; i++) tp.set([tip.x, tip.y, tip.z, mid.x, mid.y, mid.z], i * 6); fx.fresh = false; }
+      tp.copyWithin(6, 0, (TN - 1) * 6); tp.set([tip.x, tip.y, tip.z, mid.x, mid.y, mid.z], 0);
+      for (let i = 0; i < TN; i++) { const a = (1 - i / (TN - 1)) ** 2 * heat * 0.75; tc.set([color.r * a, color.g * a, color.b * a, 0, 0, 0], i * 6); }
+      tg.attributes.position.needsUpdate = tg.attributes.color.needsUpdate = true;
+    },
     spark(x, y, z, color, n = 12, speed = 3, size = 0.12, dust = false) {
       for (let i = 0; i < n; i++) { const k = head++ % P, q = parts[k]; q.life = q.max = 0.35 + Math.random() * 0.4; q.size = size * (0.5 + Math.random()); q.dust = dust; q.c = color; q.v.set(Math.random() - 0.5, Math.random() * 0.8 - (dust ? 0 : 0.2), Math.random() - 0.5).normalize().multiplyScalar(speed * (0.4 + Math.random())); pp.set([x, y, z], k * 3); }
     },
@@ -64,7 +87,7 @@ export function makeFx(scene) {
     addHeart(x, z) { const h = hearts.find((m) => !m.visible); if (h) { h.position.set(x, heightAt(x, z) + 0.45, z); h.visible = true; } },
     ringAt(p) { wave.position.set(p.x, p.y + 0.12, p.z); wave.visible = true; fx.ring = 0.8; }, ring: 0, ringPos: wave.position,
     openPortal(x, z, face) { portal.position.set(x, heightAt(x, z), z); portal.rotation.y = face; pillar.position.copy(portal.position); pillar.setMatrixAt(0, new THREE.Matrix4().setPosition(portal.position)); pillar.position.set(0, 0, 0); pillar.instanceMatrix.needsUpdate = true; portal.visible = pillar.visible = true; },
-    clear() { gems.forEach((g) => { g.on = false; }); hearts.forEach((h) => { h.visible = false; }); spores.forEach((s) => { s.visible = false; }); wave.visible = portal.visible = pillar.visible = false; fx.update(0, null); },
+    clear() { gems.forEach((g) => { g.on = false; }); hearts.forEach((h) => { h.visible = false; }); spores.forEach((s) => { s.visible = false; }); wave.visible = frost.visible = portal.visible = pillar.visible = false; for (const m of [...bolts, ...strikes, ...hexes]) m.visible = false; fx.update(0, null); },
     /** Gems and hearts drift toward the hero when close. onGem/onHeart fire on pickup. */
     update(dt, hero, onGem, onHeart) {
       gems.forEach((g, i) => {
@@ -80,6 +103,9 @@ export function makeFx(scene) {
       parts.forEach((q, k) => { if (q.life <= 0) { pc[k * 4 + 3] = 0; pp[k * 3 + 1] = -99; return; } q.life -= dt; q.v.y -= (q.dust ? -0.4 : 7) * dt; if (q.dust) q.v.multiplyScalar(Math.exp(-3 * dt)); pp[k * 3] += q.v.x * dt; pp[k * 3 + 1] += q.v.y * dt; pp[k * 3 + 2] += q.v.z * dt; const u = Math.max(0, q.life / q.max); pc.set([q.c.r, q.c.g, q.c.b, q.dust ? -q.size * (1.8 - u) * u ** 0.3 : q.size * u], k * 4); });
       pg.attributes.position.needsUpdate = pg.attributes.tint.needsUpdate = true;
       if (wave.visible) { fx.ring += dt * 7; wave.scale.set(fx.ring, 1 + fx.ring * 0.25, fx.ring); wave.material.opacity = 1 - fx.ring / 9.5; if (fx.ring > 9.5) wave.visible = false; }
+      if (frost.visible) { fx.cold += dt * 13; frost.scale.set(fx.cold, 2.4, fx.cold); frost.material.opacity = 1 - fx.cold / 5.4; if (fx.cold > 5.4) frost.visible = false; }
+      for (const s of strikes) if (s.visible) { s.userData.t -= dt; s.material.opacity = Math.random() < 0.3 ? 0.3 : 1; if (s.userData.t <= 0) s.visible = false; }
+      for (const h of hexes) if (h.visible) { h.userData.t += dt; const t = h.userData.t; h.material.uniforms.k.value = t < 0.95 ? t / 0.95 : 1 + (t - 0.95) / 0.55; h.scale.set(1.2, t < 0.95 ? 0.75 : 0.75 + Math.min(1, (t - 0.95) * 9) * 2.1, 1.2); if (t > 1.5) h.visible = false; }
       if (portal.visible) rim.rotation.z += dt * 0.5;
     },
     get ringLive() { return wave.visible; },

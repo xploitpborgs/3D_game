@@ -96,6 +96,7 @@ export const colliders = [];
 /** Push a point out of solid things, deep water and the fence. Returns true if it touched the fence. */
 export function collide(p, radius, solids = true) {
   if (solids) for (const c of colliders) {
+    if (c.off) continue; // war props only exist in the witch's domain
     const ex = p.x - c.x, ez = p.z - c.z, r = c.r + radius, d2 = ex * ex + ez * ez;
     if (d2 < r * r && p.y < heightAt(c.x, c.z) + c.h - 0.14) { const d = Math.sqrt(d2) || 1e-3; p.x = c.x + (ex / d) * r; p.z = c.z + (ez / d) * r; }
   }

@@ -139,14 +139,37 @@ function flip(p, t) {
 }
 
 // ---------------------------------------------------------------- fighting. t runs from 0 to the action's length.
-const guard = (p) => { hand(p, 'L', 0.0, -0.05, 0.16, 0, 0, 0.6); hand(p, 'R', 0.0, -0.05, 0.16, 0, 0, 0.6); elbow(p, 'L', 0.8, -1, -0.3); elbow(p, 'R', 0.8, -1, -0.3); };
-const punch = (S) => (p, t) => {
-  rest(p, t); guard(p);
-  const u = t / 0.3, m = S === 'R' ? 1 : -1, ext = smooth(0.05, 0.3, u) * (1 - smooth(0.6, 1, u)), wind = smooth(0, 0.1, u) * (1 - smooth(0.1, 0.25, u));
-  hand(p, S, -0.03, 0.01, lerp(0.12, 0.28, ext) - wind * 0.1); elbow(p, S, 1, -0.4, -0.3);
-  set(p, { hipY: -0.05, hipZ: ext * 0.05, hipRX: 0.12 + ext * 0.12, hipRY: m * ext * 0.35, chRY: m * (ext * 0.6 - wind * 0.4), hdRY: -m * ext * 0.7, lid: 0.35, lidTilt: 0.4, ear: -0.3 });
-  foot(p, S === 'R' ? 'L' : 'R', 0.09, 0.09, 0.13); foot(p, S, 0.09, 0.11, -0.13, 0.5 * ext);
+// The staff runs along the hand's thumb axis; raising hand rx tips it forward, in line with the forearm.
+const swing = (dir, len) => (p, t) => { // dir 1: right to left, -1: the backhand
+  rest(p, t);
+  const u = t / len, wind = smooth(0, 0.28, u) * (1 - smooth(0.3, 0.52, u)), go = smooth(0.28, 0.55, u), end = smooth(0.72, 1, u), a = (go * 2 - 1) * dir * (1 - end * 0.7);
+  const across = lerp(0.19, -0.13, (a + 1) / 2);
+  hand(p, 'R', across, 0.03 + wind * 0.07, 0.1 + 0.15 * sin(go * PI) + go * 0.06 * (1 - end), 1.15, 0, 0); elbow(p, 'R', 1, -0.7, -0.3);
+  hand(p, 'L', lerp(-0.1, 0.13, (a + 1) / 2), -0.03, 0.17, 0.4, 0, 0.6); elbow(p, 'L', 1, -0.7, -0.3);
+  set(p, { hipY: -0.07, hipZ: go * 0.05, hipRX: 0.14, hipRY: a * 0.45, chRY: a * 0.75, chRZ: -a * 0.1, hdRY: -a * 0.95, lid: 0.38, lidTilt: 0.42, ear: -0.35 });
+  foot(p, dir > 0 ? 'R' : 'L', 0.1, 0.09, lerp(-0.12, 0.13, go), 0, 0.2); foot(p, dir > 0 ? 'L' : 'R', 0.1, 0.1, lerp(0.08, -0.13, go), 0.45 * go, 0.3);
 };
+const slam = (p, t) => {
+  rest(p, t);
+  const u = t / 0.62, up = smooth(0, 0.34, u) * (1 - smooth(0.38, 0.54, u)), hit = smooth(0.38, 0.54, u) * (1 - smooth(0.8, 1, u));
+  hand(p, 'R', 0.02 + up * 0.06, -0.08 + up * 0.34 - hit * 0.06, 0.13 - up * 0.12 + hit * 0.13, 0.5 - up * 0.7 + hit * 0.95); hand(p, 'L', -0.05 + up * 0.1, -0.1 + up * 0.32 - hit * 0.06, 0.12 - up * 0.1 + hit * 0.13, 0.4);
+  elbow(p, 'R', 1, -0.5, -0.2); elbow(p, 'L', 1, -0.5, -0.2);
+  set(p, { lift: up * 0.17, hipY: -0.03 - hit * 0.13, hipRX: -up * 0.18 + hit * 0.48, chRX: -up * 0.3 + hit * 0.42, hdRX: up * 0.2 - hit * 0.5, lid: 0.42, lidTilt: 0.48, ear: -0.4 });
+  foot(p, 'L', 0.11, 0.09 + up * 0.1, 0.12, up * 0.3); foot(p, 'R', 0.11, 0.09 + up * 0.13, -0.13, 0.25 + up * 0.4);
+};
+const roll = (p, t) => { ball(p, t); const u = clamp(t / 0.44); p[K.flip] = smooth(0, 1, u) * TAU; p[K.lift] = -0.1 * sin(u * PI); };
+const cast = (p, t) => {
+  rest(p, t);
+  const u = t / 0.5, up = smooth(0, 0.35, u) * (1 - smooth(0.45, 0.6, u)), out = smooth(0.42, 0.6, u) * (1 - smooth(0.85, 1, u));
+  hand(p, 'L', 0.06 + up * 0.08, -0.05 + up * 0.25 + out * 0.08, 0.12 + out * 0.17, -out * 1.2); elbow(p, 'L', 1, -0.5, -0.2); hand(p, 'R', 0.17, -0.1, -0.03, 0.5); elbow(p, 'R', 1, -0.3, -0.5);
+  set(p, { hipY: -0.05, chRX: -up * 0.2 + out * 0.2, chRY: -out * 0.45 + up * 0.25, hdRY: out * 0.4 - up * 0.2, lid: 0.3, lidTilt: 0.4, ear: up * 0.3 });
+  foot(p, 'L', 0.1, 0.09, 0.12); foot(p, 'R', 0.1, 0.1, -0.12, 0.3);
+};
+/** Staff across the body. Layered over walking, so you can hold your guard and still move. */
+export function guard(p, k) {
+  const to = { RhX: 0.03, RhY: 0.05, RhZ: 0.2, RhRX: 0.1, RhRY: 0, RhRZ: -0.95, ReX: 0.9, ReY: -0.8, ReZ: -0.2, LhX: -0.02, LhY: 0.0, LhZ: 0.2, LhRX: 0, LhRY: 0, LhRZ: 0.9, LeX: 0.9, LeY: -0.8, LeZ: -0.2, chRX: 0.12, lid: 0.4, lidTilt: 0.45, ear: -0.35 };
+  for (const n in to) p[K[n]] = lerp(p[K[n]], to[n], k); p[K.hipY] -= 0.035 * k;
+}
 const spinKick = (p, t) => {
   rest(p, t);
   const u = t / 0.46, e = smooth(0, 0.85, u), out = sin(clamp(u / 0.9) * PI);
@@ -173,7 +196,8 @@ const faint = (p, t) => {
 };
 /** Moves the game triggers itself. len in seconds; Infinity holds until cleared. */
 export const ACTIONS = {
-  punchR: { fn: punch('R'), len: 0.3 }, punchL: { fn: punch('L'), len: 0.3 }, kick: { fn: spinKick, len: 0.46 },
+slash: { fn: swing(1, 0.42), len: 0.42 }, back: { fn: swing(-1, 0.4), len: 0.4 }, kick: { fn: spinKick, len: 0.46 }, slam: { fn: slam, len: 0.62 },
+  roll: { fn: roll, len: 0.44 }, cast: { fn: cast, len: 0.5 },
   ball: { fn: ball, len: Infinity }, hurt: { fn: hurt, len: 0.5 }, faint: { fn: faint, len: Infinity },
 };
 

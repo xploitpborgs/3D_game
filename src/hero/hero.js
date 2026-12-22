@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { JOINTS, PARENT, BONES, QUILLS, COL, buildBody, furMaterial, roughMaterial, bootGeometry, gloveGeometry, collarGeometry, buildFace } from './body.js';
-import { K, POSE_SIZE, MOVES, ACTIONS, idle, gait, air, cadence } from './moves.js';
+import { K, POSE_SIZE, MOVES, ACTIONS, guard, idle, gait, air, cadence } from './moves.js';
 import { damp, clamp, smooth, lerp } from '../util.js';
+import { staffs } from './staff.js';
 import { heightAt } from '../world/layout.js';
 
 const ACT = Object.keys(ACTIONS);
@@ -76,8 +77,17 @@ export class Hero {
     this.move = -1; this.moveT = 0; this.action = null; this.actT = 0; this.phase = 0; this.blink = 2; this.time = 0;
     this.spring = Array.from({ length: QUILLS + 2 }, () => ({ x: 0, y: 0, vx: 0, vy: 0 }));
     this.lastVel = V(); this.lastHeadY = 0; this.lastTurn = 0;
+    // One staff mesh per weapon in the hand, and a twin slung across the back.
+    this.guarding = this.guardW = 0; this.armed = false; this.weapon = 0; this.edge = [V(), V()];
+    const sticks = staffs(); this.staffNames = sticks.map((s) => s.name); this.staffPower = sticks.map((s) => s.power);
+      this.staffs = sticks.map(({ geo, mat: m, tip }) => {
+      const held = add('handR', geo, m), slung = add('chest', geo, m); held.position.set(-0.012, -0.095, 0); held.scale.setScalar(1);
+      slung.position.set(0, 0.0, -0.175); slung.rotation.set(-1.57, 0.75, 0, 'ZXY'); held.visible = slung.visible = false; return { held, slung, tip };
+    });
     this.makeTails();
   }
+  /** Show weapon i in the hand (drawn) or on the back; -1 puts it away entirely. */
+  equip(i, drawn) { this.weapon = i; this.armed = drawn; this.staffs.forEach((s, k) => { s.held.visible = k === i && drawn; s.slung.visible = k === i && !drawn; }); }
 
   /** i = 0..4, or -1 to stop. */
   play(i) { this.move = i === this.move ? -1 : i; this.moveT = 0; return this.move; }
@@ -165,6 +175,7 @@ export class Hero {
       const w = this.w[i] / sum; for (let k = 0; k < POSE_SIZE; k++) this.pose[k] += p[k] * w;
     }
     if (on > 2 && on < 3 + n) this.frozen = this.moveT;
+    this.guardW += (this.guarding - this.guardW) * damp(20, dt); if (this.guardW > 0.01 && !this.action) guard(this.pose, this.guardW);
     this.lift = this.pose[K.lift];
     const P = (k) => this.pose[K[k]];
 
@@ -207,6 +218,7 @@ export class Hero {
     for (const { lid: l, s: m } of this.face.lids) l.rotation.set(lerp(-1.05, 0.78, lid), 0, -P('lidTilt') * m * (1 - shut));
     for (const { map } of this.face.eyes) map.offset.set(-clamp(P('gazeX'), -1, 1) * 0.06, clamp(P('gazeY'), -1, 1) * 0.06);
     this.root.updateMatrixWorld(true);
+    if (this.armed && this.weapon >= 0) { const { held, tip } = this.staffs[this.weapon]; this.edge[0].set(0, 0, tip).applyMatrix4(held.matrixWorld); this.edge[1].set(0, 0, tip * 0.45).applyMatrix4(held.matrixWorld); }
     this.updateTails(Math.min(dt, 0.05), t);
   }
 }

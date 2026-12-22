@@ -1,7 +1,7 @@
 import ambienceUrl from './assets/ambience.mp3';
 
 export function makeAudio() {
-  let ctx, master, dance, noise, muted = false, next = 0, step = 0, playing = false;
+  let ctx, master, dance, noise, muted = false, next = 0, step = 0, playing = false, drumNext = 0;
   const env = (g, t, a, d, v) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); };
   const burst = (t, f, q, d, v, out = master, type = 'bandpass') => {
     const s = ctx.createBufferSource(); s.buffer = noise; const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const g = ctx.createGain(); env(g, t, 0.004, d, v);
@@ -32,7 +32,18 @@ export function makeAudio() {
     gem(n) { if (ctx) { const t = ctx.currentTime, b = 76 + [0, 2, 4, 7, 9, 12][n % 6]; tone(t, midi(b), midi(b), 0.13, 0.16); tone(t + 0.07, midi(b + 7), midi(b + 7), 0.32, 0.15); } },
     gate() { if (ctx) [57, 64, 69, 73, 76].forEach((n, i) => tone(ctx.currentTime + i * 0.11, midi(n), midi(n), 1.1, 0.13, 'triangle')); },
     fanfare() { if (ctx) [[0, 69], [0.14, 73], [0.28, 76], [0.46, 81], [0.46, 76], [0.46, 73]].forEach(([d, n]) => tone(ctx.currentTime + d, midi(n), midi(n), d > 0.4 ? 0.9 : 0.16, 0.18, 'triangle')); },
+    clash(big) { if (ctx) { const t = ctx.currentTime; burst(t, 2100, 1.6, 0.09, 0.5); tone(t, big ? 620 : 380, big ? 590 : 300, big ? 0.5 : 0.12, big ? 0.2 : 0.16, 'triangle'); if (big) tone(t, 1240, 1200, 0.6, 0.1); } },
+    roll() { if (ctx) burst(ctx.currentTime, 520, 0.5, 0.26, 0.28); },
+    spell(i) { if (!ctx) return; const t = ctx.currentTime; if (i === 0) { tone(t, 160, 520, 0.22, 0.14, 'sawtooth'); burst(t, 900, 0.5, 0.45, 0.35); } else if (i === 1) { [88, 91, 95, 100].forEach((n, k) => tone(t + k * 0.03, midi(n), midi(n - 5), 0.5, 0.07)); burst(t, 5200, 0.8, 0.5, 0.2); } else { burst(t, 3000, 0.4, 0.12, 0.8); burst(t + 0.05, 160, 0.4, 1.2, 0.9); tone(t, 90, 30, 0.9, 0.5); } },
+    boom(v = 1) { if (ctx) { const t = ctx.currentTime; burst(t, 240, 0.4, 0.5, 0.6 * v); tone(t, 110, 34, 0.45, 0.5 * v); } },
+    horn() { if (ctx) for (const [d, n] of [[0, 45], [0, 52], [0.5, 50], [0.5, 57]]) tone(ctx.currentTime + d, midi(n), midi(n) * 1.004, d ? 1.3 : 0.5, 0.17, 'sawtooth'); },
+    /** War drums: a heavy pattern that thickens as the fighting closes in. */
+    drums(level, clock) {
+      if (!ctx) return; if (level <= 0) { drumNext = 0; return; } const s = 0.19; if (!drumNext || drumNext * s < clock - 1) drumNext = Math.ceil(clock / s);
+      while (drumNext * s < clock + 0.1) { const t = ctx.currentTime + Math.max(0, drumNext * s - clock), k = drumNext % 16; if ([0, 3, 6, 8, 11].includes(k)) { tone(t, k ? 92 : 78, 38, 0.3, k ? 0.3 : 0.5); burst(t, 150, 0.5, 0.12, 0.22); } if (level > 1 && k % 2 === 0) burst(t, 480, 1.4, 0.05, 0.13); if (level > 1 && k > 12) tone(t, 150, 90, 0.1, 0.18); if (k === 0 && drumNext % 64 < 16) tone(t, 55, 55.5, 2.6, 0.13, 'sawtooth'); if (k === 8 && drumNext % 64 >= 32) tone(t, 58.3, 58, 2.2, 0.12, 'sawtooth'); drumNext++; }
+    },
     monster(kind, v) {
+      if (ctx && v > 0.02 && ['swing', 'hex', 'blink'].includes(kind)) { const t = ctx.currentTime; if (kind === 'swing') burst(t, 700, 0.8, 0.14, 0.24 * v); else if (kind === 'hex') { tone(t, 330, 740, 0.25, 0.13 * v, 'square'); tone(t, 349, 700, 0.3, 0.1 * v, 'sawtooth'); } else { tone(t, 900, 160, 0.3, 0.15 * v); burst(t, 1500, 0.6, 0.25, 0.2 * v); } return; }
       if (!ctx || v <= 0.02) return; const t = ctx.currentTime;
       if (kind === 'mossling') tone(t, 300, 620, 0.16, 0.16 * v, 'sawtooth'); else if (kind === 'notice') tone(t, 180, 330, 0.12, 0.12 * v, 'square'); else if (kind === 'gloomcap') { tone(t, 520, 140, 0.16, 0.2 * v); burst(t, 1100, 1, 0.12, 0.2 * v); }
       else if (kind === 'thornback') { tone(t, 110, 65, 0.5, 0.3 * v, 'sawtooth'); burst(t, 260, 0.7, 0.45, 0.3 * v); } else if (kind === 'thud') { tone(t, 90, 35, 0.25, 0.5 * v); burst(t, 300, 0.5, 0.2, 0.4 * v); }

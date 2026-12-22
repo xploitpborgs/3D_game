@@ -21,7 +21,7 @@ function readRock(bytes) {
 }
 
 /** A slightly crooked timber along +Y, with bark on the side and sawn rings on the ends. */
-function timber(len, r, seg = 9, bend = 0.03) {
+export function timber(len, r, seg = 9, bend = 0.03) {
   const g = new THREE.CylinderGeometry(r * 0.92, r, len, seg, 6), p = g.attributes.position, uv = g.attributes.uv, side = g.groups[0].count;
   const q = rng((len * 1000 + r * 777) | 0), k = q() * 9;
   for (let i = 0; i < p.count; i++) {
@@ -38,6 +38,9 @@ function timber(len, r, seg = 9, bend = 0.03) {
   g.clearGroups(); g.computeVertexNormals();
   return g;
 }
+
+export let flameMat;
+export const flameGeo = new THREE.PlaneGeometry(0.75, 1.05).translate(0, 0.52, 0);
 
 export function makeProps(scene, trees) {
   const rockMat = scenery(new THREE.MeshStandardMaterial({ map: tex(rockUrl, { srgb: true }), normalMap: tex(rockNUrl), color: new THREE.Color(2.5, 2.35, 2.2), roughness: 0.95 }));
@@ -107,7 +110,7 @@ export function makeProps(scene, trees) {
   for (let i = 0; i < 6; i++) sticks.push(timber(0.72, 0.045, 7).rotateZ(0.75).translate(0.16, 0.2, 0).rotateY(i * 1.05));
   const pyre = new THREE.Mesh(mergeGeometries(sticks), wood); pyre.position.set(CAMP.x, y0, CAMP.z); pyre.castShadow = true; scene.add(pyre);
 
-  const flameMat = new THREE.ShaderMaterial({
+  flameMat ??= new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: shared,
     vertexShader: 'varying vec2 vU; void main(){ vU=uv; vec4 c=modelViewMatrix*vec4(0.,0.,0.,1.); vec3 up=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz); gl_Position=projectionMatrix*vec4(c.xyz+vec3(1.,0.,0.)*position.x+up*position.y,1.); }',
     fragmentShader: `varying vec2 vU; uniform float uTime; ${glslNoise} void main(){ vec2 p=vec2(vU.x*2.-1.,vU.y);
@@ -115,7 +118,7 @@ export function makeProps(scene, trees) {
       float f=smoothstep(.0,.55,(1.-p.y)*.95-abs(p.x)*1.5-n*.55*p.y-.05)*smoothstep(0.,.06,p.y);
       vec3 c=mix(vec3(1.,.16,.02),vec3(1.,.72,.25),smoothstep(.25,1.,f))*f*2.6; gl_FragColor=vec4(c,f); }`,
   });
-  const flame = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.05).translate(0, 0.52, 0), flameMat); flame.position.set(CAMP.x, y0 + 0.05, CAMP.z);
+  const flame = new THREE.Mesh(flameGeo, flameMat); flame.position.set(CAMP.x, y0 + 0.05, CAMP.z);
   const fire = new THREE.PointLight(0xff8a3a, 9, 9, 1.8); fire.position.set(CAMP.x, y0 + 0.8, CAMP.z);
   scene.add(flame, fire);
 
@@ -138,7 +141,7 @@ export function makeProps(scene, trees) {
   const tx = CAMP.x + 2.6, tz = CAMP.z + 3.8; tent.position.set(tx, heightAt(tx, tz) - 0.02, tz); tent.rotation.y = Math.PI + 0.6; scene.add(tent);
   for (const t of [-0.8, 0, 0.8]) colliders.push({ x: tx + Math.sin(tent.rotation.y) * t, z: tz + Math.cos(tent.rotation.y) * t, r: 1.05, h: 3 });
 
-  return { update(t) { fire.intensity = 8 + Math.sin(t * 11) * 1.3 + Math.sin(t * 17.3) * 1.2; } };
+  return { wood, update(t) { fire.intensity = 8 + Math.sin(t * 11) * 1.3 + Math.sin(t * 17.3) * 1.2; } };
 }
 
 /** Drifting leaves, pollen in the light, and butterflies. All motion is on the GPU. */
@@ -147,7 +150,7 @@ export function makeAir(scene) {
     const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; Object.assign(g.attributes, geo.attributes);
     g.setAttribute('seed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, () => R()), 4)); g.instanceCount = count;
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: shared, vertexShader: `attribute vec4 seed; uniform float uTime; uniform vec3 uPlayer; varying vec2 vU; varying vec4 vS;
-      mat2 r2(float a){ return mat2(cos(a),-sin(a),sin(a),cos(a)); } void main(){ vU=uv; vS=seed; ${vert} }`, fragmentShader: `varying vec2 vU; varying vec4 vS; uniform float uTime; void main(){ ${frag} }`, side: THREE.DoubleSide, ...opts }));
+      mat2 r2(float a){ return mat2(cos(a),-sin(a),sin(a),cos(a)); } void main(){ vU=uv; vS=seed; ${vert} }`, fragmentShader: `varying vec2 vU; varying vec4 vS; uniform float uTime, uEvil; void main(){ ${frag} }`, side: THREE.DoubleSide, ...opts }));
     m.frustumCulled = false; scene.add(m); return m;
   };
   const wrap = (sx, sy) => `vec3 B=vec3(${sx},${sy},${sx}); vec3 c=vec3(uPlayer.x,uPlayer.y+${sy}*.32,uPlayer.z);`;
@@ -158,7 +161,7 @@ export function makeAir(scene) {
    #include <colorspace_fragment>`);
   inst(new THREE.PlaneGeometry(0.05, 0.05), 320, `${wrap('26.', '6.')} vec3 p=seed.xyz*B+vec3(sin(uTime*.3+seed.w*30.),sin(uTime*.23+seed.x*30.)*.6,cos(uTime*.27+seed.y*30.))*1.2; p=mod(p-c+B*.5,B)-B*.5+c;
     vec4 mv=viewMatrix*vec4(p,1.); mv.xy+=position.xy*(.5+seed.w); gl_Position=projectionMatrix*mv;`,
-  `float d=length(vU-.5)*2.; float a=smoothstep(1.,0.,d)*(.45+.35*sin(uTime*1.5+vS.x*40.)); gl_FragColor=vec4(vec3(1.,.9,.6)*a*.8,a);`, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  `float d=length(vU-.5)*2.; float a=smoothstep(1.,0.,d)*(.45+.35*sin(uTime*1.5+vS.x*40.)); gl_FragColor=vec4(mix(vec3(1.,.9,.6)*.8,vec3(3.4,.8,.1),uEvil)*a,a);`, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const wings = mergeGeometries([new THREE.PlaneGeometry(0.075, 0.1).translate(0.0375, 0, 0), new THREE.PlaneGeometry(0.075, 0.1).translate(-0.0375, 0, 0)]);
   inst(wings, 26, `${wrap('30.', '3.')} float T=uTime*(.5+seed.w*.4)+seed.x*50.; vec3 p=seed.xyz*B+vec3(sin(T)+sin(T*2.3)*.4,sin(T*3.1)*.3,cos(T*.8)+cos(T*1.9)*.5)*1.8; p.y=mod(p.y,1.6); p.xz=mod(p.xz-c.xz+B.xz*.5,B.xz)-B.xz*.5+c.xz; p.y+=uPlayer.y-.7;
     float f=sin(uTime*(16.+seed.y*8.)+seed.z*9.)*1.1; vec3 q=vec3(position.x*cos(f),abs(position.x)*sin(f),position.y); q.xz*=r2(T*1.3); gl_Position=projectionMatrix*viewMatrix*vec4(p+q,1.);`,

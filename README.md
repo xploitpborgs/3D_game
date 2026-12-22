@@ -39,6 +39,28 @@ Each level asks for the same two things: collect every gem and beat every monste
 
 Every monster glows before it attacks. **Just explore** on the title screen has no monsters at all.
 
+## The war
+
+Levels 6 to 10 move into the Hex Queen's domain: a burning, half-dead version of the forest. Woodfolk fight beside you (blue on the map) and enemy reinforcements arrive in waves. **Go to war** on the title screen starts there directly.
+
+| Enemy | How it fights |
+| --- | --- |
+| Husk | Shield and spiked club; its shield stops weak blows from the front |
+| Brute | Slow, tough, takes two hearts |
+| Hex Witch | Throws hexes, sets the ground alight, teleports away when crowded |
+| Blood Altar | Raises husks until you break it |
+| The Hex Queen (level 10) | All of the witch's spells, faster, plus reinforcements; takes extra damage just after a spell |
+
+| Key | Move |
+| --- | --- |
+| J, F or click | Staff combo: strike, backhand, spin kick, overhead slam |
+| K or right mouse button | Block. Raise it just before a blow lands to parry; a parried hex flies back |
+| C or L | Dodge roll |
+| R, T, G | Fire bolt, frost ring, lightning |
+| X | Change stick: oak staff, thorn club (from level 6), ember staff (from level 9) |
+
+Swings, rolls and blocks use stamina (yellow). Spells use magic (blue), which you refill by landing hits and collecting gems.
+
 ## Change it
 
 Needs Node 18 or newer.

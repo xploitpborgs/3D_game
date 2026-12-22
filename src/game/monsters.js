@@ -9,7 +9,7 @@ const C = (h) => new THREE.Color(h), { sin, cos, PI, hypot, atan2, max, min, abs
 const BONE = C(0xe6d3a8), DARK = C(0x120a10);
 
 /** parts: [sdf, colour, blend]. A trailing `cut` sdf carves a hollow painted dark. */
-function sculpt(lo, hi, cell, parts, cut) {
+export function sculpt(lo, hi, cell, parts, cut) {
   const f = (p) => { let d = 9; for (const [g, , k] of parts) d = k ? smin(d, g(p), k) : min(d, g(p)); return cut ? -smin(-d, cut(p), 0.02) : d; };
   return paint(polygonise(f, lo, hi, cell), (p, n) => {
     if (cut && cut(p) < 0.012) return DARK;
@@ -17,9 +17,9 @@ function sculpt(lo, hi, cell, parts, cut) {
     return c.clone().multiplyScalar(0.75 + 0.35 * n[1]);
   });
 }
-const mir = (f) => (p) => f([abs(p[0]), p[1], p[2]]);
-const spike = (a, b, r) => (p) => cone(p, a, b, r, 0.004);
-const blob = (c, r) => (p) => ell(p, c, r);
+export const mir = (f) => (p) => f([abs(p[0]), p[1], p[2]]);
+export const spike = (a, b, r) => (p) => cone(p, a, b, r, 0.004);
+export const blob = (c, r) => (p) => ell(p, c, r);
 
 function build() {
   const hide = C(0x6b4a86), hide2 = C(0x9a78a8), red = C(0x8e2f2a), red2 = C(0x4a1c1c), cap = C(0xb0305a), stem = C(0xd8c3a0), bark = C(0x5a4030), moss = C(0x6f8a2c);
@@ -74,20 +74,24 @@ export const KINDS = {
   hollow: { name: 'Old Hollow', hp: 26, r: 0.95, h: 2.7, speed: 1.6, sight: 17, feet: [[0.82, 2.0, 0.05], [-0.82, 2.0, 0.05]] },
 };
 
+export const GEO = {}; // more bodies register themselves here (see legion.js)
 let geos;
 const ball = new THREE.SphereGeometry(1, 16, 12), barGeo = new THREE.PlaneGeometry(1, 1);
+
+const cache = new Map(), made = (fn) => { if (!cache.has(fn)) cache.set(fn, fn()); return cache.get(fn); }; // brutes share the husk's body, the queen her witches'
 
 export class Monster {
   constructor(kind) {
     geos ??= build();
-    const k = (this.k = KINDS[kind]), g = geos[kind]; this.kind = kind;
+    const k = (this.k = KINDS[kind]), g = (geos[kind] ??= made(GEO[kind])); this.kind = kind;
     this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
     this.mat = roughMaterial(kind === 'hollow' ? { grain: 24, bump: 1.1, wear: 0.5, roughness: 0.95 } : { grain: 62, bump: 0.8, wear: 0.35, roughness: 0.75 });
     this.mat.emissive = new THREE.Color(0); 
     const add = (geo, m, par = this.body) => { const x = new THREE.Mesh(geo, m); x.castShadow = x.receiveShadow = true; par.add(x); return x; };
     add(g.body, this.mat);
     this.feet = k.feet.map((p) => { const f = add(g.foot, this.mat); f.position.set(...p); f.userData.home = f.position.clone(); return f; });
-    this.eyeMat = new THREE.MeshStandardMaterial({ color: 0x0a0604, emissive: g.hot, emissiveIntensity: 2.2, roughness: 0.3 });
+    for (const p of g.parts ?? []) { const f = add(p.geo, this.mat); f.position.set(...p.at); f.userData.role = p.role; this.feet.push(f); }
+    this.eyeMat = new THREE.MeshStandardMaterial({ color: 0x0a0604, emissive: g.calm ? 0 : g.hot, emissiveIntensity: 2.2, roughness: 0.3 });
     for (const [x, y, z, r] of g.eyes) for (const s of [1, -1]) { const e = add(ball, this.eyeMat); e.position.set(x * s, y, z); e.scale.set(r, r * 0.8, r * 0.7); e.rotation.z = s * 0.35; }
     this.hot = new THREE.Color(g.hot);
     this.bar = new THREE.Mesh(barGeo, new THREE.ShaderMaterial({
@@ -118,12 +122,12 @@ export class Monster {
   update(dt, w) {
     if (!this.root.visible) return;
     const { k, pos } = this, boss = this.kind === 'hollow'; this.t += dt; this.cool -= dt;
-    const dx = w.hero.x - pos.x, dz = w.hero.z - pos.z, d = hypot(dx, dz) || 1e-3, nx = dx / d, nz = dz / d, reach = d - k.r;
+    const tg = (this.tg = w.pick(this)), dx = tg.x - pos.x, dz = tg.z - pos.z, d = hypot(dx, dz) || 1e-3, nx = dx / d, nz = dz / d, reach = d - k.r;
     const calm = this.state === 'wander' || this.state === 'chase'; // never interrupt an attack, a stagger or a death
-    if (calm && !this.aware && !w.dead && d < k.sight) { this.aware = true; w.sound('notice', this); }
-    if (calm && this.aware && (w.dead || d > k.sight * 2.4)) { this.aware = false; this.go('wander'); }
+    if (calm && !this.aware && !tg.none && d < k.sight) { this.aware = true; w.sound('notice', this); }
+    if (calm && this.aware && (tg.none || d > k.sight * 2.4)) { this.aware = false; this.go('wander'); }
     let want = 0, turn = 6, glow = 0; const fast = this.enraged ? 1.4 : 1, aim = atan2(dx, dz);
-    const strike = (r, up = 0.9) => { if (reach < r && w.heroUp < up) w.hurt(this, nx, nz); };
+    const strike = (r, up = 0.9) => { if (reach < r && tg.up < up) w.hurt(this, nx, nz, tg, boss ? 2 : 1); };
 
     switch (this.state) {
       case 'wander':
