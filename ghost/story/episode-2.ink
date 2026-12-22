@@ -511,8 +511,8 @@ IDRIS: A lady at the bank said that it was only paper. Twenty dollars, for one t
   ~ e2_idris = "trusts"
   You sit down on the floor, across from him, with your rifle behind you. After a while he puts down the bricks.
   # note: Idris believes you.
-- COLE: This is real touching. # mood: smirk
-# do: e2_cole_kiln
+- # do: e2_cole_kiln
+COLE: This is real touching. # mood: smirk
 { e2_farzana == "taken": COLE: The teacher's fine. She bites. She's outside, in the car, and she stays fine as long as I walk out of here with him. # mood: smirk # react: rage }
 { e2_sent: COLE: Nice trick with the radio. I've got two men standing in a river. # mood: angry }
 { e2_cole == "hand": COLE: You owe me a hand, Captain. # mood: rage | COLE: Step away from the boy. I only need the one part of him. # mood: cold }

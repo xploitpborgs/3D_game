@@ -39,7 +39,7 @@ export function makeSky(scene, renderer) {
       u.uSun.value.set(Math.cos(a) * Math.cos(el), Math.sin(el - night * 0.16), Math.sin(a) * Math.cos(el)).normalize(); u.uEl.value = Math.max(0.08, el); u.uAz.value = a;
       if (night > 0.5) dir.set(0.42, 0.68, -0.6).normalize(); else dir.copy(u.uSun.value); // the moon takes over
       const i = t < 0.5 ? 0 : 1, A = SKY[i], B = SKY[i + 1]; u.tA.value = maps[i]; u.tB.value = maps[i + 1]; u.uElA.value = A[1]; u.uElB.value = B[1]; u.uGain.value.set(A[2], B[2]); u.uMix.value = smooth(0.1, 0.9, t < 0.5 ? t * 2 : t * 2 - 1); u.uNight.value = night;
-      const k = (n) => mix(...KEY[n], t); scene.fog.color.copy(k('fog')); u.uLand.value.copy(k('land')); scene.fog.density = lerp(0.0044, 0.0058, t); const sm = sky.storm; if (sm > 0) { u.uDust.value.set(0xc9824a).lerp(C(0x2a1c18), night * 0.85); scene.fog.color.lerp(u.uDust.value, Math.min(1, sm * 1.4)); scene.fog.density = lerp(scene.fog.density, 0.05, sm * sm); } u.uStorm.value = sm; u.uHaze.value.copy(scene.fog.color);
+      const k = (n) => mix(...KEY[n], t); scene.fog.color.copy(k('fog')); u.uLand.value.copy(k('land')); scene.fog.density = lerp(0.0044, 0.0058, t); const sm = sky.storm; if (sm > 0) { u.uDust.value.set(0xc29868).lerp(C(0x2a1c18), night * 0.85); scene.fog.color.lerp(u.uDust.value, Math.min(1, sm * 1.4)); scene.fog.density = lerp(scene.fog.density, 0.05, sm * sm); } u.uStorm.value = sm; u.uHaze.value.copy(scene.fog.color);
       sun.color.copy(k('sun')); sun.intensity = (night > 0.5 ? 0.55 : lerp(5.6, 3.6, t * 2)) * (1 - 0.72 * sky.storm);
       ground.material.color.copy(u.uLand.value).multiplyScalar(0.9);
       if (rebuild) { env?.dispose(); env = pm.fromScene(envScene, 0.02, 0.1, 1000); scene.environment = env.texture; }
