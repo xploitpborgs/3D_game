@@ -4,6 +4,8 @@ import { patch, tex, shared, glslNoise } from '../util.js';
 import grassUrl from '../assets/ground_grass.webp';
 import dirtUrl from '../assets/ground_dirt.webp';
 import dirtNUrl from '../assets/ground_dirt_n.webp';
+import leavesUrl from '../assets/ground_leaves.webp';
+import leavesNUrl from '../assets/ground_leaves_n.webp';
 import waterNUrl from '../assets/water_n.webp';
 
 export function makeGround() {
@@ -16,14 +18,15 @@ export function makeGround() {
   const m = new THREE.MeshStandardMaterial({
     map: tex(dirtUrl, { srgb: true }), normalMap: tex(dirtNUrl), normalScale: new THREE.Vector2(1.2, 1.2), roughness: 1,
   });
-  const grassTex = tex(grassUrl, { srgb: true }); // requested up front, so the loader waits for it
+  // Requested up front, so the loader waits for them.
+  const grassTex = tex(grassUrl, { srgb: true }), leafTex = tex(leavesUrl, { srgb: true }), leafN = tex(leavesNUrl);
   patch(m, 'ground', (s) => {
-    Object.assign(s.uniforms, { tGrass: { value: grassTex }, tMask: { value: maskTex } });
+    Object.assign(s.uniforms, { tGrass: { value: grassTex }, tLeaf: { value: leafTex }, tLeafN: { value: leafN }, tMask: { value: maskTex } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW; uniform sampler2D tGrass, tMask; vec4 gMask; ${glslNoise} ${glslMapUv}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW; uniform sampler2D tGrass, tMask, tLeaf, tLeafN; vec4 gMask; float gLitter; ${glslNoise} ${glslMapUv}`)
       .replace('#include <map_fragment>', /* glsl */`
         gMask = texture2D(tMask, mapUv(vW.xz));
         float big = fbm(vW.xz*.12), mid = fbm(vW.xz*.9+7.);
@@ -31,14 +34,16 @@ export function makeGround() {
         vec3 dirt = mix(texture2D(map, vMapUv).rgb, texture2D(map, vMapUv.yx*.23+.3).rgb, .45) * 1.55;
         vec3 grs = mix(texture2D(tGrass, vMapUv*1.1).rgb, texture2D(tGrass, vMapUv.yx*.27).rgb, .45);
         grs *= mix(vec3(1.3,1.7,.85), vec3(1.6,1.7,.85), big);
-        vec3 litter = dirt * mix(vec3(.72,.6,.42), vec3(1.15,.82,.45), mid);
+        vec3 litter = mix(texture2D(tLeaf, vMapUv*1.3).rgb, texture2D(tLeaf, vMapUv.yx*.41).rgb, .3) * mix(vec3(1.7,1.6,1.4), vec3(2.7,2.2,1.5), mid);
         float hgt = dot(texture2D(map, vMapUv).rgb, vec3(.6));
-        vec3 c = mix(grs, litter, smoothstep(.25,.75, gMask.b + (hgt-.12)*1.2));
+        gLitter = smoothstep(.25,.75, gMask.b + (hgt-.12)*1.2);
+        vec3 c = mix(grs, litter, gLitter); gLitter *= 1.-smoothstep(.3,.7, gMask.r);
         c = mix(c, dirt*vec3(1.12,1.,.82), smoothstep(.3,.7, gMask.r + (mid-.45)*.5));
         c *= mix(1., .42, gMask.a);
         c *= .78 + .5*mid;
         diffuseColor.rgb *= c;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1., .38, gMask.a);');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1., .38, gMask.a);')
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'mix(texture2D(normalMap, vNormalMapUv), texture2D(tLeafN, vNormalMapUv*1.3), gLitter)'));
   });
   const mesh = new THREE.Mesh(g, m);
   mesh.receiveShadow = true;

@@ -49,4 +49,5 @@ This rebuilds `index.html` and serves it at http://localhost:8080. `npm run buil
 
 - [three.js](https://threejs.org) (MIT), including the water ripple texture
 - [ez-tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck (MIT): tree generator, bark, leaf and ground textures, rocks, flowers, forest ambience
+- [Poly Haven](https://polyhaven.com/a/forest_leaves_03) (CC0): fallen-leaf ground texture
 - Bramble, the animations, terrain, grass and props were made for this project
