@@ -4,8 +4,8 @@ import { shared, glslNoise, lerp, smooth } from '../../../src/util.js';
 
 const C = (h) => new THREE.Color(h), mix = (a, b, c, t) => (t < 0.5 ? a.clone().lerp(b, t * 2) : b.clone().lerp(c, t * 2 - 1));
 const KEY = {
-  zen: [C(0x4a7fb0), C(0x46648f), C(0x0b1838)], hor: [C(0xe0cfae), C(0xf0b273), C(0x5a5f82)], glow: [C(0xffd9a0), C(0xff8a3c), C(0xc2503a)],
-  sun: [C(0xffe2b4), C(0xffa863), C(0x7f9ad8)], fog: [C(0xd8c4a0), C(0xdca06c), C(0x343f60)],
+  zen: [C(0x3f7fb4), C(0x4a3f96), C(0x0d0a38)], hor: [C(0xe6d2b0), C(0xf09a78), C(0x8a3f86)], glow: [C(0xffd49a), C(0xff7a50), C(0xe0407a)],
+  sun: [C(0xffe6c0), C(0xffb27a), C(0x7f8cf0)], fog: [C(0xd8c0b0), C(0xc88a94), C(0x3c2560)],
 };
 export function makeSky(scene, renderer) {
   const u = { uTime: shared.uTime, uSun: { value: new THREE.Vector3() }, uZen: { value: C(0) }, uHor: { value: C(0) }, uGlow: { value: C(0) }, uNight: { value: 0 } };

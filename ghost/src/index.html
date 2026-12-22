@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Ghost Company</title>
-<meta name="claude:search" content="A playable third-person 3D story game set in a dusty border town in 2012. You play an army captain investigating missing soldiers: explore, talk, sneak, shoot and make timed choices that lead to one of four endings. Cinematic desert look, similar to choice-driven adventure games and tactical shooters. Contains violence and adult themes.">
+<meta name="claude:search" content="A playable 3D graphic-novel adventure set in a dusty border town in 2012. You play an army captain investigating missing soldiers: walk an inked, comic-book town, answer against the clock, survive button-prompt fights, sneak and shoot. People remember what you do, and it leads to one of four endings. Similar to episodic, choice-driven adventure games. Contains violence and adult themes.">
 <style>/*STYLE*/</style>
 </head>
 <body>
 <canvas id="view"></canvas>
 <div id="hud" hidden>
-  <div id="compass"><div id="marks"></div><i></i></div>
+  <div id="hot"></div>
   <div id="goal"></div>
   <div id="notes"></div>
   <div id="cross"><b></b><b></b><b></b><b></b><s></s></div>
@@ -19,15 +19,17 @@
   <div id="prompt"></div>
   <div id="hint"></div>
   <div id="clock"><i></i></div>
-  <div id="duel" hidden><div class="hp me"><i></i><em>Rusk</em></div><div class="hp him"><i></i><em>Zalmay</em></div><p id="cue"></p></div>
+  <div id="qte" hidden></div>
 </div>
 <div id="talk" hidden><p id="who"></p><p id="line"></p><div id="timer"><i></i></div><div id="picks"></div></div>
 <div id="bars"><i></i><i></i></div>
+<div id="epi"></div>
 <div id="card"><p></p></div>
 <div id="touch" hidden><div id="stick"><i></i></div><button data-k="fire">Fire</button><button data-k="aim">Aim</button><button data-k="use">Use</button><button data-k="crouch">Crouch</button><button data-k="reload">Reload</button><button data-k="melee">Strike</button><button data-k="jump">Dodge</button><button data-k="pause">Menu</button></div>
 <main id="menu">
   <section id="title">
     <h1>Ghost Company</h1>
+    <p class="ep">Episode 1: Forty Men</p>
     <p class="sub">Forty names on the pay sheet. Fifteen soldiers in the truck.</p>
     <nav id="nav"></nav>
     <p class="fine" id="load">Loading…</p>

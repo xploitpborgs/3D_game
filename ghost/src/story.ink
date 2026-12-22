@@ -8,6 +8,7 @@
 //   # note: text      "X will remember that" style message
 //   # clue: text      adds an entry to the journal
 
+VAR first = "none"          // killed, spared, ran: the man in the opening fight
 VAR treated = "none"        // ortega, yusuf, none
 VAR yusuf = "alive"         // alive, dead, shot
 VAR manifest = false
@@ -57,6 +58,27 @@ VAR ending = ""
 }
 ~ return p
 
+// ------------------------------------------------------------------ THE OPENING
+=== opening ===
+He goes down on his knees in the dust. His rifle is an arm's length away, and he's looking at it.
+AMBUSHER: American… please… I have a mother. # timer: 8
++ [Shoot him]
+  ~ first = "killed"
+  ~ kills += 1
+  RUSK: So did they. # do: first_dead
+  # note: Ortega saw that.
++ [Knock him out]
+  ~ first = "spared"
+  ~ spared += 1
+  RUSK: Then go home to her. When you wake up. # do: first_out
+  # note: You left one alive.
++ [Say nothing # silent]
+  ~ first = "ran"
+  You wait one second too long. He's up, and running for the rocks. # do: first_run
+  # note: He'll tell them about you.
+- Across the road, somebody else has seen you.
+-> DONE
+
 // ------------------------------------------------------------------ THE CONVOY
 === ortega ===
 { treated == "ortega":
@@ -67,7 +89,11 @@ VAR ending = ""
   ORTEGA: You used it on him. Just… go do your job, sir.
   -> DONE
 }
-ORTEGA: Captain Rusk? They were waiting. They let the first truck go by. They knew which one we were in.
+ORTEGA: Captain Rusk?
+{ first == "killed": ORTEGA: That one by the truck. He was on his knees, sir. }
+{ first == "spared": ORTEGA: You let that one live. I don't know if I'd have managed it. }
+{ first == "ran": ORTEGA: One of them got past you. He's going to be talking to somebody by now. }
+ORTEGA: They were waiting. They let the first truck go by. They knew which one we were in.
 RUSK: Don't talk. Let me see the leg.
 ORTEGA: There's one of theirs behind the tanker. He's hit worse than me. We've got the one dressing, sir. One.
 + [Use the dressing on Ortega]
@@ -83,6 +109,9 @@ ORTEGA: There's one of theirs behind the tanker. He's hit worse than me. We've g
   -> ortega
 + [Look at the other man first]
   RUSK: Keep pressure on it. I'm coming back.
+  -> DONE
++ [Say nothing # silent]
+  ORTEGA: Sir? …You're looking at him, aren't you.
   -> DONE
 
 === yusuf_talk ===
@@ -116,6 +145,9 @@ YUSUF: Don't shoot. Please. I drove a truck. That's all. They said stop the conv
   -> yusuf_talk
 + [Walk away]
   YUSUF: Captain! Captain!
+  -> DONE
++ [Say nothing # silent]
+  YUSUF: Why do you look at me like that? Do something. Please!
   -> DONE
 
 === manifest_find ===
@@ -192,6 +224,7 @@ GUARD: The government is in Kabul. Haji Qasem is here. # timer: 9
 { rahim == "truth": -> rahim_again }
 { rahim == "lie": -> rahim_again }
 RAHIM: Eli. You're alive. Fifteen of mine are not.
+{ first == "killed": RAHIM: Your corporal was on the radio. He says you shot a man who was kneeling. I would like to hear he was mistaken. }
 { town_afraid: RAHIM: And you shot your way into my town. Everyone heard. Doors are locked now that were open this morning. }
 RAHIM: Your army says forty died. I had fifteen men. So who signed for the other twenty-five? # timer: 12
 + [Tell him the truth: "I did"]
@@ -244,6 +277,7 @@ FARZANA: I taught those boys to write. When they enlisted, they signed their rea
 - else:
   FARZANA: If this list leaves my house, Qasem will know whose hand wrote it.
 }
+FARZANA: So. What are you, Captain? # timer: 14
 + {not town_afraid} [Promise to keep her name out of it]
   ~ farzana = "promised"
   RUSK: Nobody will ever hear your name from me.
@@ -261,6 +295,11 @@ FARZANA: I taught those boys to write. When they enlisted, they signed their rea
   RUSK: Burn it. Stay alive. I'll find another way.
   FARZANA: …You're a strange sort of soldier.
   # note: Farzana will remember that.
++ [Say nothing # silent]
+  ~ farzana = "refused"
+  She waits. You can't find a sentence that isn't a lie.
+  FARZANA: At least you didn't pretend. Go, before somebody sees you at my door.
+  # note: Farzana noticed what you didn't say.
 - -> spend_light
 
 // ------------------------------------------------------------------ LEAD: VOSS
@@ -369,7 +408,7 @@ RUSK: I'm available now.
 NADIA: You're shaking.
 RUSK: It's been a long day.
 NADIA: Sit down before you fall off my roof.
-She pours two glasses of tea and doesn't give you yours. She waits for you to reach for it.
+She pours two glasses of tea and doesn't give you yours. She waits for you to reach for it. # timer: 15
 + [Tell her everything]
   RUSK: It's my signature, Nadia. On all of it.
   NADIA: I know. I've known since March. I wanted to see if you'd say it.
@@ -387,6 +426,13 @@ She pours two glasses of tea and doesn't give you yours. She waits for you to re
   RUSK: Get out of town. Tonight. You're a name on the same list I'm on.
   NADIA: And who do you call when you've got the proof, Eli? Your colonel?
   # note: Nadia thinks you don't trust her.
+  -> nadia_end
++ [Say nothing # silent]
+  ~ nadia = "trusted"
+  You drink the tea. She lets you.
+  NADIA: You don't have to say it. But I can't print a silence. Bring me the ledger, or someone who kept it.
+  # clue: Nadia Karim can publish the story if you bring real proof.
+  # note: Nadia knows you're hiding something.
   -> nadia_end
 
 === nadia_close ===
@@ -427,6 +473,7 @@ NADIA: South-east. Follow the pipes.
   GATE GUARD: The office is at the back. Don't touch anything.
   -> DONE
 }
+{ first == "ran": GATE GUARD: You… my cousin came back from the road with no rifle. He said there was a tall American with no helmet. }
 GATE GUARD: Closed. Go away. # timer: 14
 + {treated == "yusuf"} ["Pomegranate"]
   GATE GUARD: …Who gave you that? Never mind. Haji is in the office. Keep your gun down.
@@ -493,6 +540,9 @@ QASEM: { office_q > 1: Well? | Ask me what you came to ask. }
 + ["Untie him. You're coming with me"]
   QASEM: No, Captain. Zalmay?
   -> ambushed
++ [Say nothing # silent]
+  QASEM: No more questions? Then we are done. Zalmay?
+  -> ambushed
 + [Shoot Qasem]
   ~ qasem = "dead"
   One shot. He sits down as if he were tired. Everything he knew goes with him.
@@ -508,6 +558,8 @@ ZALMAY: Hello, American.
 === duel_won ===
 Zalmay is on his knees. The lamp is on its side, and the floor is starting to burn.
 { qasem == "fled": Through the back door you hear Qasem's car start. }
+{ first == "spared": ZALMAY: One of my men woke up by your trucks today. He says you let him live. I called him a liar. }
+{ first == "killed": ZALMAY: I heard about the man at the trucks. On his knees, like this. So I know what comes now. }
 ZALMAY: Do it. Or don't. But the fire won't wait for you. # timer: 7
 + [Finish him]
   ~ zalmay = "dead"
@@ -563,7 +615,7 @@ WHITAKER: Rusk, this is Colonel Whitaker. Outstanding work. Bring whatever you'v
 - else:
   NADIA: Eli. I'm here. Tell me you've got something.
 }
-Two radios. One choice.
+Two radios. One choice. # timer: 20
 + [Obey: take it to Colonel Whitaker]
   ~ ending = "blamed"
   -> end_blamed
@@ -581,6 +633,10 @@ Two radios. One choice.
 + {kamrani == "traded" || kamrani == "refused"} [Drop the radio and walk to the border]
   ~ ending = "gone"
   -> end_gone
++ [Say nothing # silent]
+  You let them both talk until the batteries go. In the morning, somebody comes to collect you anyway.
+  ~ ending = "blamed"
+  -> end_blamed
 
 === end_exposed ===
 You read it to her by the light of the fire. She types without interrupting.

@@ -24,8 +24,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     plugins: [{ name: 'ink', setup(b) { b.onLoad({ filter: /story\.ink$/ }, () => ({ contents: `export default ${JSON.stringify(compileStory())}`, loader: 'js' })); } }],
   });
   const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+  const font = (f, name, w) => `@font-face{font-family:"${name}";font-weight:${w};font-display:block;src:url(data:font/woff2;base64,${fs.readFileSync(path.join(root, 'node_modules/@fontsource', f)).toString('base64')}) format("woff2")}`;
+  const fonts = [font('anton/files/anton-latin-400-normal.woff2', 'Anton', 400), font('barlow-condensed/files/barlow-condensed-latin-500-normal.woff2', 'Barlow Condensed', 500), font('barlow-condensed/files/barlow-condensed-latin-700-normal.woff2', 'Barlow Condensed', 700)].join('');
   const html = fs.readFileSync(path.join(src, 'index.html'), 'utf8')
-    .replace('/*STYLE*/', () => fs.readFileSync(path.join(src, 'style.css'), 'utf8'))
+    .replace('/*STYLE*/', () => fonts + fs.readFileSync(path.join(src, 'style.css'), 'utf8'))
     .replace('/*SCRIPT*/', () => js);
   const file = path.join(root, 'ghost-company.html');
   fs.writeFileSync(file, html);

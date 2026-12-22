@@ -16,7 +16,7 @@ export function hitPerson(q, o, d, max) {
 }
 export class Player {
   constructor(G) {
-    this.G = G; this.body = new Person(LOOK.rusk, { gun: 'm4' }); this.body.show('hair', false); G.scene.add(this.body.root); this.pos = V(); this.vy = 0; this.camYaw = 0; this.camPitch = -0.06; this.dist = 2.7; this.shoulder = 0.5; this.hp = 100; this.armour = false; this.mag = 30; this.res = 120; this.cool = 0; this.spread = 0; this.kick = 0; this.hurtT = 9; this.stepD = 0; this.crouched = false; this.fov = 57; this.camPos = V(); this.ctl = true; this.shake = 0; this.dodge = 0; this.body.footGround = (a, b) => floorAt(a, b, this.pos.y, 0.35); this.height = 1.58;
+    this.G = G; this.body = new Person(LOOK.rusk, { gun: 'm4' }); this.body.show('hat', false); G.scene.add(this.body.root); this.pos = V(); this.vy = 0; this.camYaw = 0; this.camPitch = -0.06; this.dist = 2.7; this.shoulder = 0.5; this.hp = 100; this.armour = false; this.mag = 30; this.res = 120; this.cool = 0; this.spread = 0; this.kick = 0; this.hurtT = 9; this.stepD = 0; this.crouched = false; this.fov = 57; this.camPos = V(); this.ctl = true; this.shake = 0; this.dodge = 0; this.body.footGround = (a, b) => floorAt(a, b, this.pos.y, 0.35); this.height = 1.58;
   }
   get yaw() { return this.body.root.rotation.y; } get moving() { return this.body.speed > 2.2; } get aiming() { return this.body.aiming; }
   chest() { return V(this.pos.x, this.pos.y + (this.crouched ? 0.72 : 1.2), this.pos.z); } eye() { return V(this.pos.x, this.pos.y + (this.crouched ? 1.0 : 1.62), this.pos.z); }

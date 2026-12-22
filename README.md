@@ -54,7 +54,7 @@ This rebuilds `index.html` and serves it at http://localhost:8080. `npm run buil
 
 # Ghost Company
 
-A story-driven third-person game in the same repository. Captain Eli Rusk survives an ambush on the Iran–Afghanistan border in 2012 and finds his own signature on the pay sheets of twenty-five soldiers who never existed. What you say, who you help and who you shoot decide which of four endings you get. The towns, units and people are invented. It contains violence and adult themes.
+A playable graphic novel in the same repository, in the spirit of episodic, choice-driven adventure games. Captain Eli Rusk survives an ambush on the Iran–Afghanistan border in 2012 and finds his own signature on the pay sheets of twenty-five soldiers who never existed. Most conversations run against a timer, saying nothing is an answer, and people bring up later what you did earlier. There are four endings. The towns, units and people are invented. It contains violence and adult themes.
 
 Double-click `ghost-company.html` to play. It needs a computer or phone with hardware graphics (WebGL 2). Progress saves in the browser.
 
@@ -66,7 +66,7 @@ Double-click `ghost-company.html` to play. It needs a computer or phone with har
 | F | Choke out an unaware guard from behind |
 | J, Esc | Clues, pause and settings |
 
-In a fistfight: left button punches, right button blocks, Space slips the big swings. On a touch screen the buttons appear on their own.
+In a fight, time slows and a prompt appears: press the letter shown before its ring closes, hammer E, or move the mark onto a target and click. On a touch screen, tap the prompts.
 
 `npm run ghost` rebuilds it and serves it at http://localhost:8081; `npm run ghost:build` only rebuilds.
 
@@ -74,9 +74,11 @@ In a fistfight: left button punches, right button blocks, Space slips the big sw
 | --- | --- |
 | `ghost/src/story.ink` | Every line, choice and consequence |
 | `ghost/src/main.js` | Mission flow, what the script can trigger, saving, menus |
-| `ghost/src/ai.js`, `player.js`, `duel.js` | Enemies, the player, the fistfight |
+| `ghost/src/fight.js` | The prompt fights, beat by beat (`FIGHTS`) |
+| `ghost/src/comic.js` | The comic look: brush, stepped light, shadows, outlines |
+| `ghost/src/ai.js`, `player.js` | Enemies, the player |
 | `ghost/src/world/` | Terrain, town, depot, border, materials, sky |
 | `ghost/src/people/` | Characters, movement, rifles |
 | `tools/blender/vehicles.py`, `tools/people/` | Blender scripts for the vehicles and characters, and the motion converter |
 
-Credits: [three.js](https://threejs.org) and [inkjs](https://github.com/y-lohse/inkjs) (MIT); bodies, skin and hair from [MakeHuman](http://www.makehumancommunity.org) (CC0); ground textures from [Poly Haven](https://polyhaven.com) (CC0); movement recordings from Adobe [Mixamo](https://www.mixamo.com), converted for use in this game (the original files are not included and may not be redistributed on their own); vehicles, buildings, clothing, sound and story made for this project.
+Credits: [three.js](https://threejs.org) and [inkjs](https://github.com/y-lohse/inkjs) (MIT); bodies, skin and hair from [MakeHuman](http://www.makehumancommunity.org) (CC0); lettering in Anton and Barlow Condensed (SIL Open Font License); ground textures from [Poly Haven](https://polyhaven.com) (CC0); movement recordings from Adobe [Mixamo](https://www.mixamo.com), converted for use in this game (the original files are not included and may not be redistributed on their own); vehicles, buildings, clothing, sound and story made for this project.

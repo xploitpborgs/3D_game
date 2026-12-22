@@ -47,6 +47,8 @@ export const POSES = {
   dazed: (t, k) => ({ py: -0.12, srx: 0.42, hrx: 0.25, srz: Math.sin(t * 4) * 0.12, prz: Math.sin(t * 4 + 1) * 0.06, fLz: 0.12, fRz: -0.16, aLy: -0.44, aLz: 0.16, aRy: -0.44, aRz: 0.16 }),
   choke: (t) => ({ py: -0.06, prx: 0.1, srx: 0.06 + Math.sin(t * 8) * 0.03, fLz: 0.28, fRz: -0.24, aLx: -0.16, aLy: -0.02, aLz: 0.36, aRx: -0.16, aRy: 0.03, aRz: 0.3, aLex: 1, aRex: 1, aLey: -0.4, aRey: -0.4, aLcurl: 1.4, aRcurl: 1.4 }),
   choked: (t) => ({ py: -0.03, prx: -0.12, srx: -0.18 + Math.sin(t * 9) * 0.05, sry: Math.sin(t * 7) * 0.12, hrx: -0.3, fLz: 0.18, fRz: 0.1, aLx: -0.12, aLy: 0.05, aLz: 0.17, aRx: -0.12, aRy: 0.05, aRz: 0.17, aLex: 1, aRex: 1, aLcurl: 1.3, aRcurl: 1.3 }),
+  duck: (t) => ({ ...POSES.block(), py: -0.5, prx: 0.25, srx: 0.45, hrx: -0.35, fLz: 0.3, fRz: -0.28, fRp: 0.6 }),
+  leanL: (t) => ({ ...POSES.block(), py: -0.2, px: 0.12, prz: -0.16, srz: -0.42, hrz: 0.2 }), leanR: (t) => ({ ...POSES.block(), py: -0.2, px: -0.12, prz: 0.16, srz: 0.42, hrz: -0.2 }),
   tea: (t, k) => ({ ...POSES.stand(t, k), aRx: 0, aRy: -0.24, aRz: 0.27, aRcurl: 0.9 }),
   close: (t, k) => ({ srx: 0.05, hrx: 0.1, aLx: -0.02, aLy: -0.16, aLz: 0.3, aRx: -0.02, aRy: -0.3, aRz: 0.3, aLcurl: 0.3, aRcurl: 0.3 }),
 };
@@ -90,8 +92,8 @@ export class Person {
     this.crouch += (this.crouchT - this.crouch) * damp(9, dt); const cr = this.crouch;
     if (moving) this.gait(T, dt, cr); else if (cr > 0.01) { T[K.py] = lerp(T[K.py], -0.4, cr); T[K.fLz] += 0.24 * cr; T[K.fRz] -= 0.24 * cr; T[K.fRp] += 0.75 * cr; T[K.fRy] += 0.07 * cr; T[K.srx] += 0.2 * cr; T[K.hrx] -= 0.12 * cr; }
     if (this.dead >= 0) this.dead += dt;
-    const rate = this.dead >= 0 ? 16 : moving ? 24 : this.mode === 'brawl' || this.mode === 'block' ? 16 : 9; const d = damp(rate, dt); for (let i = 0; i < p.length; i++) p[i] += (T[i] - p[i]) * d;
-    this.aim += ((this.aiming ? 1 : 0) - this.aim) * damp(13, dt); this.flinch *= Math.exp(-7 * dt); this.recoil *= Math.exp(-15 * dt); const armedNow = this.armed && this.dead < 0 && !['brawl', 'block', 'sitWounded', 'handsUp', 'kneel'].includes(this.mode); this.gunW += ((armedNow ? 1 : 0) - this.gunW) * damp(10, dt);
+    const rate = this.dead >= 0 ? 16 : moving ? 24 : ['brawl', 'block', 'duck', 'leanL', 'leanR'].includes(this.mode) ? 16 : 9; const d = damp(rate, dt); for (let i = 0; i < p.length; i++) p[i] += (T[i] - p[i]) * d;
+    this.aim += ((this.aiming ? 1 : 0) - this.aim) * damp(13, dt); this.flinch *= Math.exp(-7 * dt); this.recoil *= Math.exp(-15 * dt); const armedNow = this.armed && this.dead < 0 && !['brawl', 'block', 'duck', 'leanL', 'leanR', 'dazed', 'windup', 'choke', 'choked', 'sitWounded', 'handsUp', 'kneel'].includes(this.mode); this.gunW += ((armedNow ? 1 : 0) - this.gunW) * damp(10, dt);
     this.apply(dt, t);
   }
   gait(T, dt, cr) {
@@ -107,7 +109,7 @@ export class Person {
   }
   /** Which recordings are playing, and how strongly they override the drawn pose. */
   motion(dt) {
-    const L = [], v = this.speed / this.mo.leg, moving = this.speed > 0.15 && this.dead < 0 && !['sitWounded', 'lieWounded', 'tied', 'kneel', 'choke', 'choked', 'brawl', 'block', 'dazed', 'windup'].includes(this.mode), armed = this.armed, run = smooth(1.5, 3, v), cr = this.crouch, ax = Math.abs(this.dir.x), az = Math.abs(this.dir.z), sum = ax + az || 1, wx = ax / sum, wz = az / sum;
+    const L = [], v = this.speed / this.mo.leg, moving = this.speed > 0.15 && this.dead < 0 && !['sitWounded', 'lieWounded', 'tied', 'kneel', 'choke', 'choked', 'brawl', 'block', 'dazed', 'windup', 'duck', 'leanL', 'leanR'].includes(this.mode), armed = this.armed, run = smooth(1.5, 3, v), cr = this.crouch, ax = Math.abs(this.dir.x), az = Math.abs(this.dir.z), sum = ax + az || 1, wx = ax / sum, wz = az / sum;
     let base = 0; this.turnHip = 0;
     if (moving) { const F = this.dir.z >= 0, A = [], up = 1 - cr; if (armed) { A.push([F ? 'rwalk' : 'rback', wz * (1 - run)], [F ? 'rrun' : 'rrunback', wz * run], [this.dir.x > 0 ? 'rleft' : 'rright', wx * (1 - run)], [this.dir.x > 0 ? 'rrunB' : 'rrunA', wx * run]); } else A.push([F ? 'walk' : 'back', 1 - smooth(2, 4, v)], [F ? 'run' : 'rrunback', smooth(2, 4, v)]);
       for (const a of A) a[1] *= up; if (cr > 0.01) { A.push(['crun', cr]); this.turnHip = clamp(Math.atan2(this.dir.x * (F ? 1 : -1), az + 0.01), -1.1, 1.1) * cr; }
