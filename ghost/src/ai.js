@@ -30,7 +30,7 @@ export class Npc {
     if (this.scared > 0) { this.scared -= dt; this.body.setMode('cower'); this.body.speed = 0; } else if (this.beat) { this.body.setMode('stand'); if (!this.walk(dt, 1.25)) { this.pause -= dt; if (this.pause < 0) { this.pause = 3 + R() * 7; const b = this.beat[Math.floor(R() * this.beat.length)]; this.goTo(b[0], b[1]); } } }
     this.show(dt, d);
   }
-  show(dt, d) { this.body.root.position.copy(this.pos); const far = d > 95; this.body.root.visible = !far; if (far) return; this.acc += dt; if (d > 40 && (this.skip = !this.skip)) return; this.body.update(Math.min(0.1, this.acc)); this.acc = 0; }
+  show(dt, d) { this.body.root.position.copy(this.pos); const far = d > 95; this.body.root.visible = !far; if (far) return; this.body.detail(d); this.acc += dt; if (d > 40 && (this.skip = !this.skip)) return; this.body.update(Math.min(0.1, this.acc)); this.acc = 0; }
   remove() { this.body.dispose(); this.alive = false; this.gone = true; }
 }
 

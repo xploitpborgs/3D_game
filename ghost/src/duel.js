@@ -6,7 +6,7 @@ import { turn } from './ai.js';
 
 const R = Math.random;
 export function startDuel(G, foe, onWin) {
-  const P = G.player, touch = () => G.input.touch, key = (k, t) => `<kbd>${t && touch() ? t : k}</kbd>`; const D = { me: 100, him: 100, phase: 'choke', t: 0, grip: 0.45, side: 1, stun: 0, lock: 0, block: false, combo: 0, slow: 1 }; G.duel = D; foe.ghost = true;
+  const P = G.player, touch = () => G.input.touch, key = (k, t) => `<kbd>${t && touch() ? t : k}</kbd>`; const D = { me: 100, him: 100, phase: 'choke', t: 0, grip: 0.45, side: 1, stun: 0, lock: 0, block: false, combo: 0, slow: 1 }; G.duel = D; foe.ghost = true; foe.body.detail(0);
   const cx = G.P.duel.x, cz = G.P.duel.z, gap = 0.98; P.pos.x = cx - 0.24; P.pos.z = cz; foe.pos.set(cx - 0.64, P.pos.y, cz); P.body.root.rotation.y = foe.body.root.rotation.y = Math.PI / 2; P.body.aiming = false; P.armed = P.body.armed = false; P.crouched = false; P.body.setMode('choked'); foe.body.setMode('choke'); play('alert');
   const cam = G.st.camera, at = new THREE.Vector3(), look = new THREE.Vector3(); let snap = true;
   const hitMe = (n) => { D.me -= n; P.body.hit(R() < 0.5 ? 1 : -1); P.shake = 0.9; P.hurtT = 0; play('punch'); play('hurt'); D.lock = 0.35; D.combo = 0; if (D.me <= 0) { P.body.setMode('stand'); P.body.die(true); G.die('Zalmay was stronger.'); } };

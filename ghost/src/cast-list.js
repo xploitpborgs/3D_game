@@ -1,7 +1,7 @@
 // Who is who: body, colouring and clothes.
 const BLACK = 0x15110e;
 export const LOOK = {
-  rusk: { body: 'rusk', skin: 'skin_m2', tone: 0xe6cbb4, camo: 'us', hair: 0x3a2c20, hide: ['hair'] },
+  rusk: { body: 'rusk', skin: 'skin_m2', tone: 0xe6cbb4, camo: 'us', hair: 0x3a2c20 },
   ortega: { body: 'ortega', skin: 'skin_m', tone: 0xd9bda4, camo: 'us', hair: 0x1a1410 },
   rahim: { body: 'rahim', skin: 'skin_mm', tone: 0xd0b49c, camo: 'afghan', hair: BLACK },
   kamrani: { body: 'kamrani', skin: 'skin_m2', tone: 0xdcc4ae, camo: 'iran', hair: 0x120e0b },

@@ -17,7 +17,7 @@ export function makeUi() {
     compass(yaw, p, marks) { // yaw: camera yaw; forward = (sin, cos)
       const W = el.marks.parentElement.clientWidth || 400, at = (dx, dz) => { let a = yaw - Math.atan2(dx, dz); a = Math.atan2(Math.sin(a), Math.cos(a)); return Math.abs(a) > 1.25 ? null : W / 2 + a * W / 2.2; };
       let h = ''; for (const [n, x, z] of DIR) { const q = at(x, z); if (q !== null) h += `<span style="left:${q | 0}px">${n}</span>`; }
-      const used = []; for (const m of marks) { const q = at(m.x - p.x, m.z - p.z); if (q === null) continue; const d = Math.hypot(m.x - p.x, m.z - p.z) | 0; const near = used.some((u) => Math.abs(u - q) < 90); used.push(q); h += `<span class="m" style="left:${q | 0}px">${near ? '' : `${esc(m.name)} ${d}m`}</span>`; } el.marks.innerHTML = h;
+      const used = []; for (const m of marks) { const q = at(m.x - p.x, m.z - p.z); if (q === null) continue; const d = Math.hypot(m.x - p.x, m.z - p.z) | 0; const near = used.some((u) => Math.abs(u - q) < 90); used.push(q); h += `<span class="m" style="left:${q | 0}px">${`${esc(m.name)} ${d}m`}</span>`.replace('class="m"', near ? 'class="m low"' : 'class="m"'); } el.marks.innerHTML = h;
     },
     eyes(list) { el.eyes.innerHTML = list.map(([a, f, hot]) => `<div style="transform:rotate(${a}rad)"><i style="--f:${f * 100 | 0}%;--c:${hot ? '#e0532b' : '#f3d08a'}"></i></div>`).join(''); },
     clock(k) { el.clock.classList.toggle('on', k !== null); if (k !== null) el.clock.firstElementChild.style.transform = `scaleX(${Math.max(0, k)})`; },

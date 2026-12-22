@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { DATA, material } from './cast.js';
 import { damp, clamp, lerp, smooth } from '../../../src/util.js';
+import { coarse } from '../lod.js';
 import { Motion, M } from './motion.js';
 import { makeRifle, makePistol } from './guns.js';
 
@@ -60,7 +61,7 @@ export class Person {
     this.root.updateMatrixWorld(true); const sk = (this.skeleton = new THREE.Skeleton(DATA.bones.map((n) => B[n]))); this.meshes = []; this.faces = [];
     for (const e of D.parts) {
       if (look.hide?.includes(e.tag)) continue; const m = new THREE.SkinnedMesh(e.geo, material(e.mat, { ...look, glove: e.mat === 'skin' && e.c !== undefined, camoGear: !!look.camo && ['vest', 'helmet'].includes(e.name) }));
-      m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = !['lashes', 'brows', 'eyes', 'beard'].includes(e.name); m.receiveShadow = true; m.userData.tag = e.tag; if (e.geo.morphAttributes.position) this.faces.push(m); this.body.add(m); this.meshes.push(m);
+      m.bind(sk, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 2.7); m.userData.small = ['lashes', 'brows', 'eyes'].includes(e.name); m.userData.full = e.geo; m.castShadow = !['lashes', 'brows', 'eyes', 'beard'].includes(e.name); m.receiveShadow = true; m.userData.tag = e.tag; if (e.geo.morphAttributes.position) this.faces.push(m); this.body.add(m); this.meshes.push(m);
     }
     const arm = (s, x) => new Limb([B[`upperarm_${s}`], B[`lowerarm_${s}`]], [J[`upperarm_${s}`], J[`lowerarm_${s}`], J[`hand_${s}`]], V(x * 0.3, -0.1, -1).normalize(), -1), leg = (s) => new Limb([B[`thigh_${s}`], B[`calf_${s}`]], [J[`thigh_${s}`], J[`calf_${s}`], J[`foot_${s}`]], V(0, 0, 1), 1);
     this.arm = { L: arm('l', 1), R: arm('r', -1) }; this.leg = { L: leg('l'), R: leg('r') }; this.hand = {};
@@ -77,6 +78,8 @@ export class Person {
   show(tag, on) { for (const m of this.meshes) if (m.userData.tag === tag) m.visible = on; }
   /** Play a one-off recording. full: head and all; from/to in seconds. */
   once(name, { from = 0, to = M.clips[name].dur, rate = 1, in: fi = 0.08, out = 0.22, w = 1, hold = false, head = 1 } = {}) { this.shots = this.shots.filter((q) => q.v > 0.05).slice(-2); for (const q of this.shots) q.to = Math.min(q.to, q.t); this.shots.push({ name, t: from, to, rate, fi, fo: out, w, hold, head, v: 0 }); }
+  /** Fewer triangles the further away someone stands. */
+  detail(d) { const l = d < 13 ? 0 : d < 32 ? 1 : 2; if (l === this.lod) return; this.lod = l; for (const m of this.meshes) { if (!m.userData.full) continue; m.geometry = l && !m.userData.small ? coarse(m.userData.full, l === 1 ? 0.024 : 0.05) : m.userData.full; if (m.userData.small) m.visible = l < 2 && !m.userData.off; } }
   punch(arm) { this.punchT = 0; this.punchArm = arm; const c = arm === 'L' ? 'punch2' : 'punch1', at = M.clips[c].at; this.once(c, { from: at - 0.16, to: at + 0.2, rate: 1.35, in: 0.05, out: 0.16, head: 0.4 }); }
   die(back = true) { if (this.dead < 0) { this.dead = 0; this.armed = false; const run = this.speed > 3.4 && this.dir.z > 0.5, c = run ? 'die4' : back ? (Math.random() < 0.6 ? 'die1' : 'die3') : 'die2'; this.once(c, { rate: c === 'die2' ? 1.5 : 1.25, hold: true, in: 0.12 }); } }
   hit(side = 1) { this.flinch = 1; this.flinchDir = side; if (this.dead < 0 && !this.aiming && this.speed < 1) this.once('hit', { w: 0.7, rate: 1.2, head: 0.6 }); }
@@ -166,7 +169,7 @@ export class Person {
     }
     // face
     this.blinkT -= dt; if (this.blinkT < -0.14) this.blinkT = 1.8 + Math.random() * 3.6; const shut = this.dead >= 0.5 ? 0.75 : this.blinkT < 0 ? Math.sin(-this.blinkT / 0.14 * Math.PI) : 0; if (this.speaking > 0) this.speaking -= dt;
-    const mt = this.speaking > 0 ? Math.max(0, Math.sin(t * 17) * 0.35 + Math.sin(t * 11.3 + 1) * 0.35 + 0.25) : this.dead >= 0 ? 0.3 : 0; this.mouth += (mt - this.mouth) * damp(22, dt); for (const m of this.faces) { m.morphTargetInfluences[0] = this.mouth; m.morphTargetInfluences[1] = shut; }
+    const mt = this.speaking > 0 ? Math.max(0, Math.sin(t * 17) * 0.2 + Math.sin(t * 11.3 + 1) * 0.2 + 0.16) : this.dead >= 0 ? 0.3 : 0; this.mouth += (mt - this.mouth) * damp(22, dt); for (const m of this.faces) { m.morphTargetInfluences[0] = this.mouth; m.morphTargetInfluences[1] = shut; }
   }
   muzzle(out = V()) { this.root.updateMatrixWorld(true); return this.gun ? out.copy(this.gun.userData.muzzle).applyMatrix4(this.gun.matrixWorld) : out.copy(this.root.position).setY(this.root.position.y + 1.4); }
   headPos(out = V()) { return this.b.head.getWorldPosition(out).add(V(0, 0.09, 0)); }

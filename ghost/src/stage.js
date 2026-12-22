@@ -27,11 +27,11 @@ export function makeStage(canvas, quality = 'high') {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.08, 520), sky = makeSky(scene, renderer);
   const ground = new THREE.Mesh(terrainGeometry(), groundMat()); ground.receiveShadow = true; scene.add(ground); buildPlaces(scene); propsInto(scene); buildNav();
-  const pool = Array.from({ length: 6 }, () => { const l = new THREE.PointLight(0xffffff, 0, 16, 1.8); scene.add(l); return l; }), flash = new THREE.PointLight(0xffb060, 0, 14, 1.6); scene.add(flash);
+  const pool = Array.from({ length: 6 }, () => { const l = new THREE.PointLight(0xffffff, 0, 16, 1.8); scene.add(l); return l; }), flash = new THREE.PointLight(0xffb060, 0, 14, 1.6); scene.add(flash); const key = new THREE.PointLight(0xffe2bd, 0, 7, 1.5); scene.add(key); // key: the soft light on a face during a conversation
   let composer = null, bloom, lens = null, q = quality, base = 1;
   const target = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q === 'low' ? 0 : 4 });
   const st = {
-    renderer, scene, camera, sky, ground, flash, get lens() { return lens.uniforms; }, quality: q, extra: [],
+    renderer, scene, camera, sky, ground, flash, key, get lens() { return lens.uniforms; }, quality: q, extra: [],
     setQuality(n) {
       q = st.quality = n; base = { low: 0.65, medium: 0.9, high: 1.25 }[n]; const m = { low: 1024, medium: 2048, high: 3072 }[n]; sky.sun.shadow.mapSize.set(m, m); sky.sun.shadow.map?.dispose(); sky.sun.shadow.map = null;
       const keep = lens?.uniforms; composer?.dispose(); composer = new EffectComposer(renderer, target()); composer.addPass(new RenderPass(scene, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.7, 1.1); if (n !== 'low') composer.addPass(bloom); lens = new ShaderPass(LENS); lens.uniforms.uTime = shared.uTime; if (keep) for (const k of ['uHurt', 'uFocus', 'uFade', 'uWarm']) lens.uniforms[k].value = keep[k].value; composer.addPass(lens); st.resize();

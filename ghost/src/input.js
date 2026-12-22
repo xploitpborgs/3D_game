@@ -1,7 +1,7 @@
 // Keyboard, mouse, gamepad-free and touch input, all reduced to one object.
 const MAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyC: 'crouch', ControlLeft: 'crouch', Space: 'jump', KeyR: 'reload', KeyF: 'melee', KeyE: 'use', Enter: 'use', KeyQ: 'aim', KeyJ: 'journal', Tab: 'journal' };
 export function makeInput(canvas, on) {
-  const I = { held: {}, hit: {}, mx: 0, my: 0, x: 0, z: 0, touch: false, locked: false, sens: 1, canLock: () => false };
+  const I = { held: {}, hit: {}, mx: 0, my: 0, x: 0, z: 0, touch: matchMedia('(pointer:coarse)').matches, locked: false, sens: 1, canLock: () => false };
   const press = (k) => { if (!I.held[k]) I.hit[k] = true; I.held[k] = true; }, lift = (k) => { I.held[k] = false; };
   addEventListener('keydown', (e) => { if (e.target.closest?.('input,select')) return; if (/^(Digit|Numpad)[1-9]$/.test(e.code)) on.pick?.(+e.code.at(-1) - 1); if (e.code === 'Escape' || e.code === 'KeyP') on.pause?.(); const k = MAP[e.code]; if (k && !(e.target.closest?.('button') && k === 'use')) { if (I.canLock()) e.preventDefault(); if (!e.repeat) press(k); } });
   addEventListener('keyup', (e) => { const k = MAP[e.code]; if (k) lift(k); }); addEventListener('blur', () => { I.held = {}; });
@@ -11,7 +11,7 @@ export function makeInput(canvas, on) {
   addEventListener('mousemove', (e) => { if (skip-- > 0 || Math.abs(e.movementX) > 400) return; if (I.locked || (e.buttons && e.target === canvas)) { I.mx += e.movementX * I.sens; I.my += e.movementY * I.sens; } });
   // touch
   const T = document.getElementById('touch'), stick = document.getElementById('stick'), nub = stick.firstElementChild; let sid = null, lid = null, lx = 0, ly = 0;
-  addEventListener('touchstart', () => { if (!I.touch) { I.touch = true; document.body.classList.add('touch'); T.hidden = false; } }, { passive: true });
+  addEventListener('touchstart', () => { if (!I.touch || T.hidden) { I.touch = true; document.body.classList.add('touch'); T.hidden = false; } }, { passive: true });
   const mv = (t) => { const r = stick.getBoundingClientRect(); let x = (t.clientX - r.left - r.width / 2) / 50, y = (t.clientY - r.top - r.height / 2) / 50; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } I.x = x; I.z = -y; I.held.run = l > 1.25; nub.style.transform = `translate(${x * 38}px,${y * 38}px)`; };
   stick.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; sid = t.identifier; mv(t); }, { passive: true });
   canvas.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; lid = t.identifier; lx = t.clientX; ly = t.clientY; }, { passive: true });

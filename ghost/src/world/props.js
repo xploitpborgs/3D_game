@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import bin from '../assets/props.bin';
 import { glslNoise } from '../../../src/util.js';
+import { coarse } from '../lod.js';
 import { heightAt } from './terrain.js';
 
-let D = null, scene = null; const queue = [], geo = {};
+let D = null, scene = null; const all = [], queue = [], geo = {};
 export async function loadProps() {
   const raw = new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), n = new DataView(raw.buffer).getUint32(0, true); D = { index: JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n))), buf: raw.buffer, base: 4 + n };
 }
@@ -48,7 +49,9 @@ export function vehicle(name, x, z, yaw, { color = 0xffffff, burnt = false, lamp
   const o = new THREE.Group(), add = (g, m, cast = true) => { if (!g) return; const q = new THREE.Mesh(g, m); q.castShadow = cast; q.receiveShadow = true; o.add(q); };
   add(build(name, (k) => k !== 'glass' && k !== 'lamp' && !(burnt && ['rubber', 'cloth', 'red', 'amber'].includes(k)), color, burnt), MAT[+burnt]); if (!burnt) { add(build(name, (k) => k === 'glass', 0xffffff), PANE, false); add(build(name, (k) => k === 'lamp', 0xffffff), lamp, false); }
   const s = Math.sin(yaw), c = Math.cos(yaw), F = heightAt(x + s * wheelbase, z + c * wheelbase), B = heightAt(x - s * wheelbase, z - c * wheelbase), L = heightAt(x + c * track, z - s * track), Rr = heightAt(x - c * track, z + s * track);
-  o.position.set(x, (F + B) / 2 - (burnt ? 0.2 : 0), z); o.rotation.set(-Math.atan2(F - B, 2 * wheelbase), yaw, Math.atan2(L - Rr, 2 * track), 'YXZ'); o.updateMatrixWorld(true); { const [w, l] = BASE[name], n = 8, g = new THREE.PlaneGeometry(2, 2, n, n * 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = p.getX(i) * w * 1.35, b = p.getY(i) * l * 1.15, X = x + a * c + b * s, Z = z - a * s + b * c; p.setXYZ(i, X, heightAt(X, Z) + 0.035, Z); } g.index.array.reverse(); const q = new THREE.Mesh(g, SHADE); q.renderOrder = 1; if (scene) scene.add(q); else queue.push(q); }
+  o.position.set(x, (F + B) / 2 - (burnt ? 0.2 : 0), z); o.rotation.set(-Math.atan2(F - B, 2 * wheelbase), yaw, Math.atan2(L - Rr, 2 * track), 'YXZ'); o.updateMatrixWorld(true); all.push(o); { const [w, l] = BASE[name], n = 8, g = new THREE.PlaneGeometry(2, 2, n, n * 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = p.getX(i) * w * 1.35, b = p.getY(i) * l * 1.15, X = x + a * c + b * s, Z = z - a * s + b * c; p.setXYZ(i, X, heightAt(X, Z) + 0.035, Z); } g.index.array.reverse(); const q = new THREE.Mesh(g, SHADE); q.renderOrder = 1; if (scene) scene.add(q); else queue.push(q); }
   if (scene) scene.add(o); else queue.push(o); return o;
 }
 export const propsInto = (s) => { scene = s; for (const o of queue) s.add(o); queue.length = 0; };
+/** Swap distant vehicles for coarser ones. */
+export function propDetail(p) { for (const o of all) { const d = Math.hypot(o.position.x - p.x, o.position.z - p.z), l = d < 17 ? 0 : d < 45 ? 1 : 2; if (l === o.userData.lod) continue; o.userData.lod = l; for (const m of o.children) { m.userData.full ??= m.geometry; m.geometry = l ? coarse(m.userData.full, l === 1 ? 0.045 : 0.1) : m.userData.full; } } }
